@@ -103,7 +103,7 @@ nothing employer-specific, secret-like or machine-specific lands in it:
 `scripts/doctor` is a read-only health check for the whole setup: the three
 roots, every rcm link, skill symlinks, moi registry paths and server, beads
 `file://` remotes, the Syncthing folder path, and the leak-guard hooks. Run it
-after moving anything; the personal admin skill runs it monthly.
+after moving anything; the personal yoga skill (monthly admin) runs it.
 
 ## Follow-ups
 

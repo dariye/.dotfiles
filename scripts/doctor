@@ -1,7 +1,7 @@
 #!/bin/bash
 # Health check for the ~/workspace setup. Read-only; prints one line per check
 # and exits 1 if anything failed. Run after moving things around, and monthly
-# via the admin skill's due check.
+# via the yoga skill's due check.
 #
 #   scripts/doctor         # human output
 #   scripts/doctor --quiet # failures only
@@ -34,12 +34,16 @@ check "\$HOME/.claude/settings.json is a plain file (seeded, not linked)" \
   '[ -f "$HOME/.claude/settings.json" ] && [ ! -L "$HOME/.claude/settings.json" ]'
 
 echo "claude skills"
+# A personal skill loads either user-level (~/.claude/skills/<n> -> personal/skills/<n>) or
+# personal-only (personal/.claude/skills/<n> -> ../../skills/<n>, so it never loads in work sessions).
 for s in "$PERS"/skills/*/; do
-  n="$(basename "$s")"; link="$HOME/.claude/skills/$n"
+  n="$(basename "$s")"; link="$HOME/.claude/skills/$n"; plink="$PERS/.claude/skills/$n"
   t="$(readlink "$link" 2>/dev/null || true)"
   if [ -L "$link" ] && { [ "$t" = "$s" ] || [ "$t" = "${s%/}" ]; }; then ok "$n -> personal/skills"
+  elif [ -L "$plink" ] && [ "$(cd "$plink" 2>/dev/null && pwd -P)" = "$(cd "$s" && pwd -P)" ]; then ok "$n -> personal/skills (personal-only)"
   elif [ -d "$link" ]; then bad "$n is a COPY in ~/.claude/skills (should be a symlink)"
-  else bad "$n not linked into ~/.claude/skills"; fi
+  else bad "$n not linked into ~/.claude/skills or personal/.claude/skills"; fi
+  [ -d "$DOT/claude/skills/$n" ] && bad "$n has two sources: personal/skills and dotfiles/claude/skills"
 done
 
 echo "moi"
