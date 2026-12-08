@@ -12,7 +12,7 @@ function rootOf(cwd: string): keyof typeof ROOTS | null {
   return null;
 }
 
-// Appends Paul's rules to agents' system prompts for this open only (not saved on the agent).
+// Appends the user's rules to agents' system prompts for this open only (not saved on the agent).
 // A lead is a Claude agent without the parent label Paseo sets on agents another agent created
 // (Codex never drives). Worktree text only for agents whose cwd is a Paseo worktree.
 export default function contribute(server: PluginServerContext) {

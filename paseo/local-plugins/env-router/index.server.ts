@@ -20,12 +20,12 @@ export default function contribute(server: PluginServerContext) {
     if (!rootFor(request.cwd)) return undefined;
     const { env, error } = await miseAgentEnv(request.cwd);
     if (LOCAL_ERROR) {
-      const note = `Environment: ${LOCAL_ERROR}. Tell Paul.`;
+      const note = `Environment: ${LOCAL_ERROR}. Tell the user.`;
       request = { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), note] };
     }
     if (error) {
       // Only on failure, so it costs no context normally.
-      const note = `Environment: ${error} in ${request.cwd}, so injecting the mise variables (toolchain PATH, npm config, Cloudflare) failed for this session. Use this root's intended account and logins only; tell Paul (fix: mise trust / mise env -C <dir>).`;
+      const note = `Environment: ${error} in ${request.cwd}, so injecting the mise variables (toolchain PATH, npm config, Cloudflare) failed for this session. Use this root's intended account and logins only; tell the user (fix: mise trust / mise env -C <dir>).`;
       return { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), note] };
     }
     if (Object.keys(env).length === 0) return undefined;
