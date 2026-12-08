@@ -1,0 +1,10 @@
+#!/bin/bash
+# Runs a Paseo worktree setup command and records the outcome in .paseo-setup.log,
+# so agents in the worktree can see whether setup ran, is still running, or failed.
+# Usage (paseo.json): "setup": "~/.paseo/bin/worktree-setup 'npm ci'"
+log="${PASEO_WORKTREE_PATH:-$PWD}/.paseo-setup.log"
+{ echo "status: running"; echo "command: $*"; echo "source: $PASEO_SOURCE_CHECKOUT_PATH"; echo "started: $(date '+%F %T')"; echo "---"; } > "$log"
+bash -c "$*" >> "$log" 2>&1; rc=$?
+if [ $rc -eq 0 ]; then s="ok"; else s="FAILED (exit $rc)"; fi
+sed -i '' "1s/.*/status: $s/" "$log"; echo "--- finished: $(date '+%F %T') $s" >> "$log"
+exit $rc
