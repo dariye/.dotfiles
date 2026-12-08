@@ -10,7 +10,7 @@ Config for [Paseo](https://paseo.sh) coding agents: two local plugins, two workt
 | `bin/project-init` | Prepares a repo for Paseo worktrees: a local `paseo.json`, exclude lines, `.worktreeinclude` candidates and an optional `--probe`. |
 | `profiles.json` | The agent profiles (`daemon.agentProfiles`). Not linked. |
 
-The research subagents the leads call live in `claude/agents/` (`scout` on Sonnet, `web-scout` on Haiku), linked into `~/.claude/agents/`. The git guards the agents rely on live in `claude/hooks/`: `guard-main-push.sh` asks before main commits and pushes, and `no-git-hook-bypass.sh` denies skipped hooks.
+The research subagents the leads call live in `claude/agents/` (`scout` on Sonnet, `web-scout` on Haiku), linked into `~/.claude/agents/`. The git guards the agents rely on live in `claude/hooks/`: `guard-main-push.sh` asks before main commits and pushes (except a Paseo worktree branch's first push and `gh pr create --draft`, so leads can open draft PRs), and `no-git-hook-bypass.sh` denies skipped hooks.
 
 ## Machine-specific values
 

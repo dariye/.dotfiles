@@ -2,7 +2,9 @@
 """PreToolUse(Bash): ask the user before anything that lands on main/master or leaves the machine via git.
 
 Asks for: git push, except option (b): a plain push of the current branch to origin when that branch
-already has an OPEN PR authored by the user (GitHub is the approval record); gh pr create / gh pr merge; and commit-like git commands (commit, merge,
+already has an OPEN PR authored by the user (GitHub is the approval record), and the draft-PR exception: inside a
+Paseo worktree (path contains /.worktrees/), the first push of a non-main branch to origin/<same branch> (plain or -u);
+gh pr create, except `gh pr create --draft` from such a worktree branch; gh pr merge; and commit-like git commands (commit, merge,
 cherry-pick, revert, rebase, am) when the branch is main/master or the command switches to it.
 Everything else passes, so allow-all / bypass modes are not interrupted.
 Quoted strings and heredoc bodies are ignored, so a message that mentions "git push" passes.
@@ -48,6 +50,30 @@ def repo_dir(segment: str) -> str:
     return d if os.path.isabs(d) else os.path.join(cwd, d)
 
 
+def in_worktree(d: str) -> bool:
+    top = git(d, "rev-parse", "--show-toplevel")
+    return "/.worktrees/" in (top or d) + "/"
+
+
+def approved_draft_pr(segment: str):
+    """`gh pr create --draft` from a non-main branch of a Paseo worktree passes; anything else is a reason to ask."""
+    try:
+        argv = shlex.split(segment)
+    except ValueError:
+        return "gh pr create (could not parse)"
+    if not any(a in ("--draft", "-d") for a in argv):
+        return "gh pr create without --draft needs the user's approval (drafts from Paseo worktrees pass)."
+    if any(a == "--web" or a == "-w" or a.startswith("--head") or a == "-H" for a in argv):
+        return "gh pr create with --web/--head needs the user's approval."
+    d = repo_dir(segment)
+    branch = git(d, "symbolic-ref", "--short", "HEAD")
+    if not branch or branch in ("main", "master"):
+        return f"gh pr create from {branch or 'an unknown branch'} needs the user's approval."
+    if not in_worktree(d):
+        return "gh pr create --draft outside a Paseo worktree needs the user's approval."
+    return None
+
+
 def approved_push(segment: str):
     """Option (b): a plain push of the current branch to origin passes when that branch has an OPEN PR
     authored by the gh user (the user's yes to the PR = their yes to fix pushes until merge). Else a reason to ask."""
@@ -57,8 +83,10 @@ def approved_push(segment: str):
         return "git push (could not parse)"
     i = argv.index("push")
     args = argv[i + 1:]
-    if any(a.startswith("-") for a in args):
-        return "git push with flags (force/all/tags/delete/upstream) needs the user's approval."
+    flags = [a for a in args if a.startswith("-")]
+    if any(a not in ("-u", "--set-upstream") for a in flags):
+        return "git push with flags (force/all/tags/delete) needs the user's approval."
+    args = [a for a in args if not a.startswith("-")]
     d = repo_dir(segment)
     branch = git(d, "symbolic-ref", "--short", "HEAD")
     if not branch or branch in ("main", "master"):
@@ -79,6 +107,12 @@ def approved_push(segment: str):
         return "git push: could not check the PR; needs the user's approval."
     if info.get("state") == "OPEN" and me and (info.get("author") or {}).get("login") == me:
         return None
+    # Draft-PR exception: the lead's first push of a worktree branch (the user's plan approval + a clean review
+    # cover push + draft PR; marking ready and merging stay the user's). Needs the explicit origin <branch> form.
+    if in_worktree(d) and len(args) == 2 and not info:
+        return None
+    if flags:
+        return "git push -u outside a Paseo worktree needs the user's approval."
     return f"git push of {branch}: no open PR of yours for it yet, so this needs the user's approval."
 
 
@@ -89,8 +123,14 @@ for seg in re.split(r"&&|\|\||;|\||\n", nohd):
         reason = approved_push(seg.strip())
         if reason:
             ask(reason)
-if re.search(r"(?:^|[;&|(`\s])gh\s+pr\s+(create|merge)(\s|$)", code):
-    ask("gh pr create/merge pushes or lands on main: needs the user's approval.")
+if re.search(r"(?:^|[;&|(`\s])gh\s+pr\s+merge(\s|$)", code):
+    ask("gh pr merge lands on main: needs the user's approval.")
+for seg in re.split(r"&&|\|\||;|\||\n", nohd):
+    bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", seg)
+    if re.search(r"(?:^|[(`\s])gh\s+pr\s+create(\s|$)", " " + bare):
+        reason = approved_draft_pr(seg.strip())
+        if reason:
+            ask(reason)
 
 if re.search(GIT + r"(commit|merge|cherry-pick|revert|rebase|am)(\s|$)", code):
     if re.search(GIT + r"(switch|checkout)\s+(-\S+\s+)*(main|master)(\s|;|&|$)", code):

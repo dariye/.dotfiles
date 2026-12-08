@@ -1,6 +1,6 @@
-# PR watch (read when the user's PR is open)
+# PR watch (read when the PR is open)
 
-The user's yes to open the PR also covers fix pushes to that PR's branch until it merges (option b, 2026-12-08).
+The draft PR you opened after the user's plan approval and a clean review (or the PR the user said yes to) covers fix pushes to that PR's branch until it merges (option b, 2026-12-08; draft PRs 2026-12-08). Marking it ready and merging stay the user's.
 The Claude hook enforces it: a plain `git push` of the current branch to origin passes only while that branch
 has an open PR authored by the user; anything else (force, other refs, main) still asks. So **you (the lead) run every
 push**, with `git -C <worktree> push`; builders commit on the branch and never push.
