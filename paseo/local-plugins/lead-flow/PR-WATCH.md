@@ -1,8 +1,8 @@
-# PR watch (read when Paul's PR is open)
+# PR watch (read when the user's PR is open)
 
-Paul's yes to open the PR also covers fix pushes to that PR's branch until it merges (option b, 2026-12-08).
+The user's yes to open the PR also covers fix pushes to that PR's branch until it merges (option b, 2026-12-08).
 The Claude hook enforces it: a plain `git push` of the current branch to origin passes only while that branch
-has an open PR authored by Paul; anything else (force, other refs, main) still asks. So **you (the lead) run every
+has an open PR authored by the user; anything else (force, other refs, main) still asks. So **you (the lead) run every
 push**, with `git -C <worktree> push`; builders commit on the branch and never push.
 
 ## Set up
@@ -18,7 +18,7 @@ A tick that fires while you are mid-turn is dropped; the next one catches up fro
 
 1. `gh pr view <n> --json state,mergeable,headRefOid,reviews,comments` and `gh pr checks <n>`.
    Inline review comments: `gh api repos/{owner}/{repo}/pulls/<n>/comments`.
-2. If the state is MERGED or CLOSED: `delete_heartbeat`, report one line to Paul, stop.
+2. If the state is MERGED or CLOSED: `delete_heartbeat`, report one line to the user, stop.
 3. New = check runs that FAILED (pending is not failed) or comments whose id is not in pr-state.json.
    Nothing new: reply "quiet" and stop (keep ticks short; they land in your context).
 4. For failed checks, read the failure (`gh run view <run-id> --log-failed`, trimmed to the error).
@@ -27,5 +27,5 @@ A tick that fires while you are mid-turn is dropped; the next one catches up fro
    "commit on the branch, do not push". If a merge conflict, ask the builder to merge the base branch and resolve.
 6. When the builder reports done: run the repo's quick checks, then `git -C <worktree> push`. Record handled ids,
    the new head SHA and `rounds += 1` in pr-state.json.
-7. Never post replies, resolve threads, request reviewers or merge in Paul's name unless he asks.
-8. After 3 rounds, or when a comment needs a judgment call, stop fixing and report to Paul with a one-line summary per item.
+7. Never post replies, resolve threads, request reviewers or merge in the user's name unless they ask.
+8. After 3 rounds, or when a comment needs a judgment call, stop fixing and report to the user with a one-line summary per item.
