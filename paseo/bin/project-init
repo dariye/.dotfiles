@@ -1,0 +1,113 @@
+#!/bin/bash
+# Prepare a repo under the work root or ~/workspace/personal for Paseo worktrees.
+# The work root is workRoot in ~/.config/paseo/local.json (default ~/workspace/work), as for the plugins.
+# Idempotent; never overwrites a paseo.json; never reads or copies secret contents.
+#
+#   project-init <repo> [--node <major>] [--include] [--probe]
+#     --node <major>  run the setup with `mise exec node@<major> --` (only when the repo has no Node version file)
+#     --include       add the listed git-ignored local files to .worktreeinclude
+#     --probe         create a throwaway Paseo worktree, wait for setup, report, clean up
+set -uo pipefail
+LOCAL="$HOME/.config/paseo/local.json"
+WORK="$HOME/workspace/work"
+if [ -f "$LOCAL" ]; then
+  w="$(jq -er '.workRoot // empty' "$LOCAL" 2>/dev/null)" || { [ $? -eq 1 ] || { echo "x $LOCAL is not valid JSON"; exit 1; }; }
+  [ -n "${w:-}" ] && WORK="${w/#\~/$HOME}"
+fi
+ROOTS=("$WORK" "$HOME/workspace/personal")
+WRAP="$HOME/.paseo/bin/worktree-setup"
+
+repo="" node="" include=0 probe=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --node) node="${2:-}"; shift 2 ;;
+    --include) include=1; shift ;;
+    --probe) probe=1; shift ;;
+    -h|--help) sed -n 2,10p "$0"; exit 0 ;;
+    *) repo="$1"; shift ;;
+  esac
+done
+[ -n "$repo" ] || { sed -n 2,10p "$0"; exit 64; }
+repo="$(cd "$repo" 2>/dev/null && pwd -P)" || { echo "x not a directory"; exit 1; }
+git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "x not a git checkout: $repo"; exit 1; }
+[ "$(git -C "$repo" rev-parse --show-toplevel)" = "$repo" ] || { echo "x give the repo root, not a subfolder"; exit 1; }
+inroot=0; for r in "${ROOTS[@]}"; do case "$repo/" in "$(cd "$r" && pwd -P)/"*) inroot=1 ;; esac; done
+[ $inroot -eq 1 ] || { echo "x outside the work root ($WORK) and personal/: Paseo plugins do not apply there"; exit 1; }
+cd "$repo"
+echo "project-init: $repo"
+
+# 1. paseo.json
+tracked() { git ls-files --error-unmatch "$1" >/dev/null 2>&1; }
+if [ -f paseo.json ]; then
+  setup="$(jq -r '.worktree.setup // empty' paseo.json 2>/dev/null)"
+  state=$(tracked paseo.json && echo tracked || echo local)
+  if [ -z "$setup" ]; then echo "- paseo.json ($state) has no worktree.setup: left as is"
+  elif [[ "$setup" == *worktree-setup* ]]; then echo "- paseo.json ($state): setup wrapped, ok"
+  else echo "- paseo.json ($state): setup not wrapped (no .paseo-setup.log): left as is"; fi
+else
+  cmd=""
+  if [ -f pnpm-lock.yaml ]; then cmd="pnpm install --frozen-lockfile"
+  elif [ -f package-lock.json ]; then cmd="npm ci"; fi
+  if [ -n "$cmd" ]; then
+    hasver=0; for f in .nvmrc .node-version .tool-versions mise.toml .mise.toml; do [ -f "$f" ] && hasver=1; done
+    engines="$(jq -r '.engines.node // empty' package.json 2>/dev/null)"
+    if [ $hasver -eq 0 ]; then
+      if [ -n "$node" ]; then cmd="mise exec node@$node -- $cmd"
+      else echo "- no Node version file; engines.node: ${engines:-none}. Default Node ($(node -v 2>/dev/null)) will be used; pass --node <major> to pin"; fi
+    fi
+    jq -n --arg c "$cmd" '{worktree: {setup: ("~/.paseo/bin/worktree-setup " + ($c|@sh))}}' > paseo.json
+    echo "+ wrote local paseo.json: setup $cmd"
+  else
+    echo "- no npm/pnpm lockfile: no paseo.json written (add worktree.setup by hand if the repo needs one)"
+  fi
+fi
+
+# 2. exclude lines
+ex="$(git rev-parse --git-path info/exclude)"; mkdir -p "$(dirname "$ex")"; touch "$ex"
+lines=("/.paseo-setup.log" "/.handoff/")
+[ -f paseo.json ] && ! tracked paseo.json && lines+=("/paseo.json")
+for l in "${lines[@]}"; do grep -qxF "$l" "$ex" || { echo "$l" >> "$ex"; echo "+ exclude $l"; }; done
+
+# 3. git-ignored local files worth copying into worktrees (names only)
+cands="$(git ls-files --others --ignored --exclude-standard 2>/dev/null \
+  | grep -vE '(^|/)(node_modules|\.worktrees|\.git|dist|build|\.turbo|\.wrangler|\.next|coverage)/' \
+  | grep -E '(^|/)(\.env(\.[^/]*)?|\.dev\.vars|\.npmrc|\.mcp\.json)$' \
+  | grep -vE '\.example$|\.sample$|\.template$' || true)"
+missing=""
+for f in $cands; do grep -qxF "$f" .worktreeinclude 2>/dev/null || missing="$missing $f"; done
+if [ -n "$missing" ]; then
+  if [ $include -eq 1 ]; then
+    [ -f .worktreeinclude ] || echo "# Git-ignored files Paseo copies into new worktrees (built-in worktree-include plugin). Local only." > .worktreeinclude
+    for f in $missing; do echo "$f" >> .worktreeinclude; echo "+ .worktreeinclude $f"; done
+    grep -qxF "/.worktreeinclude" "$ex" || tracked .worktreeinclude || { echo "/.worktreeinclude" >> "$ex"; echo "+ exclude /.worktreeinclude"; }
+  else
+    echo "- git-ignored local files not in .worktreeinclude:$missing (rerun with --include to add)"
+  fi
+fi
+
+# 4. default branch
+if git rev-parse -q --verify refs/remotes/origin/HEAD >/dev/null; then
+  echo "- base branch: $(git symbolic-ref --short refs/remotes/origin/HEAD)"
+elif git remote | grep -q .; then
+  echo "! no origin/HEAD: run git remote set-head origin -a"
+else
+  echo "! no remote: worktrees branch off the local $(git symbolic-ref --short HEAD 2>/dev/null)"
+fi
+
+# 5. probe
+if [ $probe -eq 1 ]; then
+  base="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo "refs/heads/$(git symbolic-ref --short HEAD)")"
+  slug="project-init-probe-$$"
+  out="$(paseo workspace create --isolation worktree --path "$repo" --mode branch-off --new-branch "$slug" --worktree-slug "$slug" --base "$base" --json 2>&1)"
+  id="$(jq -r .workspaceId <<<"$out" 2>/dev/null)"; wt="$(jq -r .cwd <<<"$out" 2>/dev/null)"
+  if [ -z "$id" ] || [ "$id" = null ]; then echo "x probe: could not create worktree: $out"; exit 1; fi
+  s=""; for i in $(seq 1 60); do s="$(head -1 "$wt/.paseo-setup.log" 2>/dev/null)"; case "$s" in "status: ok"*|"status: FAILED"*) break ;; esac; [ -f paseo.json ] && [[ "$(jq -r '.worktree.setup // empty' paseo.json)" == *worktree-setup* ]] || break; sleep 10; done
+  echo "- probe: ${s:-no setup log (setup not wrapped or none)}"
+  [[ "$s" == "status: FAILED"* ]] && tail -5 "$wt/.paseo-setup.log"
+  rm -f "$wt/.paseo-setup.log"
+  paseo workspace archive "$id" >/dev/null 2>&1; sleep 3
+  git branch -D "$slug" >/dev/null 2>&1
+  [ -d "$wt" ] && echo "! probe worktree left on disk: $wt"
+  [[ "$s" == "status: FAILED"* ]] && exit 2
+fi
+exit 0

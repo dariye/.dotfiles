@@ -1,0 +1,6 @@
+{
+  "id": "lead-flow",
+  "name": "Lead flow",
+  "media": [],
+  "requirements": { "paseo": ">=0.17.4" }
+}

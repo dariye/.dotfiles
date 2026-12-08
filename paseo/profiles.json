@@ -1,0 +1,74 @@
+[
+  {
+    "id": "drive",
+    "name": "Drive \u00b7 Opus 5.5",
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "notes": "First agent on every task; holds the MCP tools and repo skills. Gathers context, creates the ticket where the repo uses one, writes .handoff/brief.md (everything Codex needs: it calls no tools) and a first .handoff/plan.md. Starts the later stages from profiles and reports back. Stops for Paul before build and before the PR."
+  },
+  {
+    "id": "validate",
+    "name": "Validate \u00b7 Codex Astra",
+    "provider": "codex",
+    "model": "gpt-6.2-astra",
+    "modeId": "auto",
+    "thinkingOptionId": "high",
+    "notes": "Reviews .handoff/plan.md against brief.md, the code and the repo's AGENTS.md. Writes findings (gaps, risks, wrong assumptions, missing tests) to .handoff/plan-review.md and its own revised plan to .handoff/plan-codex.md. Leaves plan.md and the code alone. Works from the .handoff files and the code; does not use MCP tools."
+  },
+  {
+    "id": "revise-opus",
+    "name": "Settle \u00b7 Opus 5.5",
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "modeId": "acceptEdits",
+    "thinkingOptionId": "high",
+    "notes": "Settle stage with Opus, only when Paul asks. Reads plan.md, plan-codex.md and plan-review.md in .handoff/, takes the better choice on each point with a one-line reason, and writes the final plan.md. Edits the plan only, not code."
+  },
+  {
+    "id": "revise-fable",
+    "name": "Settle \u00b7 Fable 5.2",
+    "provider": "claude",
+    "model": "claude-fable-5-2",
+    "modeId": "acceptEdits",
+    "thinkingOptionId": "high",
+    "notes": "Default settle stage. Reads plan.md, plan-codex.md and plan-review.md in .handoff/, takes the better choice on each point with a one-line reason, and writes the final plan.md. Edits the plan only, not code."
+  },
+  {
+    "id": "build-sol",
+    "name": "Build \u00b7 Codex Sol",
+    "provider": "codex",
+    "model": "gpt-6.2-sol",
+    "modeId": "full-access",
+    "thinkingOptionId": "medium",
+    "notes": "Default build stage. Implements the approved .handoff/plan.md with tests and runs the repo's quality gate. Only after Paul approves the plan. Works from the .handoff files and the code; does not use MCP tools."
+  },
+  {
+    "id": "build-sonnet",
+    "name": "Build \u00b7 Sonnet 5.5",
+    "provider": "claude",
+    "model": "claude-sonnet-5-5",
+    "modeId": "bypassPermissions",
+    "thinkingOptionId": "medium",
+    "notes": "Build stage for when the build needs MCP context. Implements the approved .handoff/plan.md with tests and runs the repo's quality gate. Only after Paul approves the plan."
+  },
+  {
+    "id": "review-opus",
+    "name": "Review \u00b7 Opus 5.5",
+    "provider": "claude",
+    "model": "claude-opus-5-5",
+    "modeId": "acceptEdits",
+    "thinkingOptionId": "high",
+    "notes": "Review stage for Codex builds (the reviewer is always from the other model family than the builder). Reviews the diff against .handoff/brief.md and plan.md with the repo's review skill if it has one. Writes findings with file:line and severity to .handoff/review.md. Does not edit code."
+  },
+  {
+    "id": "review-codex",
+    "name": "Review \u00b7 Codex Sol",
+    "provider": "codex",
+    "model": "gpt-6.2-sol",
+    "modeId": "auto",
+    "thinkingOptionId": "high",
+    "notes": "Review stage for Claude builds (the reviewer is always from the other model family than the builder). Reviews the diff against .handoff/brief.md and plan.md, using the repo's review skill or AGENTS.md rules if present. Writes findings with file:line and severity to .handoff/review.md. Does not edit code. Works from the .handoff files and the code; does not use MCP tools."
+  }
+]
