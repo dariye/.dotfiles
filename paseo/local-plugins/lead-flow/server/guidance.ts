@@ -6,6 +6,9 @@
 
 export const GIT = `Git: never skip git hooks (--no-verify, commit -n, core.hooksPath, HUSKY=0). If a hook fails, fix what it reports, or stop and report it. Never commit on main/master, and never push, create or merge a PR without the user's yes in this session; their yes to a PR also covers fix pushes to that PR's branch until it merges (never force). Exception, lead agents only: once the user approved the plan and the review has no open findings, push the task branch and open a draft PR (gh pr create --draft) without asking; marking it ready, merging and anything on main stay the user's.`;
 
+/** Every agent. */
+export const NAMING = `Naming: refer to the user as "the user", never by name, in files you write (plans, docs, hand-off files, prompts), commits, PR titles and bodies, and messages to other agents.`;
+
 /** Only for agents whose cwd is a Paseo worktree. */
 export const WORKTREE = `Worktree setup: if .paseo-setup.log exists, its first line says running, ok or FAILED. On FAILED read the error and fix or report it before installing anything by hand. If your change needs a different setup (dependencies, toolchain, a git-ignored file), a tracked paseo.json changes on your branch; for local files (untracked paseo.json, .worktreeinclude) say what is needed in your report.`;
 
