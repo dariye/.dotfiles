@@ -4,13 +4,13 @@ Config for [Paseo](https://paseo.sh) coding agents: two local plugins, two workt
 
 | Path | What it does |
 |---|---|
-| `local-plugins/lead-flow/` | Adds the working rules to agents' system prompts: the git rule for every agent, the setup-log rule in worktrees, the plan -> build -> review -> PR flow for lead agents. `PR-WATCH.md` is the PR loop. |
+| `local-plugins/lead-flow/` | Adds the working rules to agents' system prompts: the git rule for every agent, the setup-log rule in worktrees, the plan -> build -> review -> PR flow for lead agents (plan review only when the change needs it; research goes to scouts). `PR-WATCH.md` is the PR loop. |
 | `local-plugins/env-router/` | Puts worktrees under their identity root (work or personal) and injects an allowlist of mise variables into each agent. |
 | `bin/worktree-setup` | Wraps a worktree setup command and writes `.paseo-setup.log` (`status: running / ok / FAILED`). |
 | `bin/project-init` | Prepares a repo for Paseo worktrees: a local `paseo.json`, exclude lines, `.worktreeinclude` candidates and an optional `--probe`. |
 | `profiles.json` | The agent profiles (`daemon.agentProfiles`). Not linked. |
 
-The git guards the agents rely on live in `claude/hooks/`: `guard-main-push.sh` asks before main commits and pushes, and `no-git-hook-bypass.sh` denies skipped hooks.
+The research subagents the leads call live in `claude/agents/` (`scout` on Sonnet, `web-scout` on Haiku), linked into `~/.claude/agents/`. The git guards the agents rely on live in `claude/hooks/`: `guard-main-push.sh` asks before main commits and pushes, and `no-git-hook-bypass.sh` denies skipped hooks.
 
 ## Machine-specific values
 
