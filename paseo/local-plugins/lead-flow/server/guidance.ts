@@ -12,7 +12,7 @@ export const NAMING = `Naming: refer to the user as "the user", never by name, i
 /** Only for agents whose cwd is a Paseo worktree. */
 export const WORKTREE = `Worktree setup: if .paseo-setup.log exists, its first line says running, ok or FAILED. On FAILED read the error and fix or report it before installing anything by hand. If your change needs a different setup (dependencies, toolchain, a git-ignored file), a tracked paseo.json changes on your branch; for local files (untracked paseo.json, .worktreeinclude) say what is needed in your report.`;
 
-/** extra: the work root's lines from ~/.config/paseo/local.json (empty elsewhere). */
+/** extra: the root's own lines from ~/.config/paseo/local.json (workGuidance or personalGuidance). */
 export function leadGuidance(agentId: string, extra: string[] = []): string {
   const lines = [
     `You are the lead agent for this Paseo task (agent ID ${agentId}). If the user gave you a stage (validate, settle, build, review), do only that stage and skip the rest of this.`,

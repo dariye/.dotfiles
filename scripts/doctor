@@ -78,6 +78,58 @@ for cfg in "$WORK"/*/.beads/config.yaml; do
   else bad "$n: beads remote missing: $r"; fi
 done
 
+echo "personal projects (beads, constitution, AGENTS.md, trust)"
+# Every git repo directly under personal/. Beads is the agents' memory, so a missing or
+# broken one fails; the rest warn. Read-only: bd create runs as --dry-run only.
+LAG_DAYS=30
+for repo in "$PERS"/*/; do
+  repo="${repo%/}"; n="$(basename "$repo")"
+  [ -d "$repo/.git" ] || continue
+  if [ ! -d "$repo/.beads" ]; then bad "$n: no .beads/ (bd init --stealth there, with the user's yes)"
+  elif ! command -v bd >/dev/null; then warn "$n: bd not installed, beads not checked"
+  else
+    # Any bd call drops .beads.gate.lock; remove it again when this run made it.
+    hadlock=0; [ -e "$repo/.beads.gate.lock" ] && hadlock=1
+    errs="$(cd "$repo" && bd count 2>&1 >/dev/null)"
+    pfx="$(cd "$repo" && bd config get issue_prefix 2>/dev/null)"
+    cnt="$(cd "$repo" && bd count 2>/dev/null)"
+    rem="$(cd "$repo" && bd dolt remote list 2>/dev/null | grep -v '^No remotes' | awk 'NF>1{print $1}' | head -1)"
+    if echo "$errs" | grep -q "Writes are blocked"; then bad "$n: beads writes blocked by a pending schema migration on a remote-backed database"
+    elif [ -z "$pfx" ]; then bad "$n: beads has no issue_prefix, so bd create fails"
+    elif [ -z "$cnt" ]; then bad "$n: bd cannot read its database"
+    elif ! (cd "$repo" && bd create --dry-run "doctor probe" >/dev/null 2>&1); then bad "$n: bd create --dry-run fails"
+    else ok "$n: beads ok (prefix $pfx, $cnt issues)"; fi
+    [ -n "$rem" ] && warn "$n: beads has a Dolt remote ($rem); personal repos are local only (bd dolt remote remove $rem)"
+    [ $hadlock = 0 ] && rm -f "$repo/.beads.gate.lock"
+  fi
+  # Constitution: top-level PRODUCT / DECISIONS / DESIGN (any case, .md optional) and rfcs/, as git tracks them.
+  files="$(git -C "$repo" ls-files | grep -iE '^(product|decisions|design)(\.md)?$|^rfcs/' )"
+  have=""; for f in product decisions design; do echo "$files" | grep -qiE "^$f(\.md)?$" && have="$have $f"; done
+  echo "$files" | grep -qi '^rfcs/' && have="$have rfcs"
+  if [ -z "$have" ]; then warn "$n: no constitution (PRODUCT/DECISIONS/DESIGN, rfcs/); offer storyboard"
+  else
+    ok "$n: constitution:$have"
+    # Lag per core file (rfcs/ change too often to count): the stalest one against the latest commit.
+    at="$(git -C "$repo" log -1 --format=%ct 2>/dev/null)"; worst=0; worstf=""
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      ct="$(git -C "$repo" log -1 --format=%ct -- ":(literal)$f" 2>/dev/null)"; [ -n "$ct" ] || continue
+      lag=$(( (at - ct) / 86400 )); [ $lag -gt $worst ] && { worst=$lag; worstf="$f"; }
+    done < <(echo "$files" | grep -iE '^(product|decisions|design)(\.md)?$')
+    if [ -n "$worstf" ] && [ $worst -gt $LAG_DAYS ]; then warn "$n: $worstf last changed $worst days before the latest commit; may be out of date"
+    elif [ -n "$at" ]; then ok "$n: core constitution files within $LAG_DAYS days of the code"; fi
+    # AGENTS.md is what Codex reads: it should point at the constitution.
+    if [ ! -f "$repo/AGENTS.md" ]; then warn "$n: no AGENTS.md, so Codex never hears of the constitution"
+    elif ! grep -qiE 'product\.md|decisions\.md|design\.md|rfcs/' "$repo/AGENTS.md"; then warn "$n: AGENTS.md does not point at the constitution or rfcs/"
+    else ok "$n: AGENTS.md points at the constitution"; fi
+  fi
+  # MCP headersHelper only runs once the project's trust dialog is accepted.
+  if [ -f "$HOME/.claude.json" ] && command -v jq >/dev/null; then
+    t="$(jq -r --arg p "$repo" '.projects[$p].hasTrustDialogAccepted // false' "$HOME/.claude.json")"
+    if [ "$t" = "true" ]; then ok "$n: Claude trust accepted"; else warn "$n: Claude trust not accepted (open claude there once and accept; MCP header helpers won't run)"; fi
+  fi
+done
+
 echo "syncthing"
 ST="$HOME/Library/Application Support/Syncthing/config.xml"
 if [ -f "$ST" ]; then
