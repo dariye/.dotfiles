@@ -85,15 +85,18 @@ LAG_DAYS=30
 for repo in "$PERS"/*/; do
   repo="${repo%/}"; n="$(basename "$repo")"
   [ -d "$repo/.git" ] || continue
-  if [ ! -d "$repo/.beads" ]; then bad "$n: no .beads/ (offer project-init; bd init waits for the user's yes)"
+  if [ ! -d "$repo/.beads" ]; then bad "$n: no .beads/ (bd init --stealth there, with the user's yes)"
   elif ! command -v bd >/dev/null; then warn "$n: bd not installed, beads not checked"
   else
+    # Any bd call drops .beads.gate.lock; remove it again when this run made it.
+    hadlock=0; [ -e "$repo/.beads.gate.lock" ] && hadlock=1
     pfx="$(cd "$repo" && bd config get issue_prefix 2>/dev/null)"
     cnt="$(cd "$repo" && bd count 2>/dev/null)"
     if [ -z "$pfx" ]; then bad "$n: beads has no issue_prefix, so bd create fails"
     elif [ -z "$cnt" ]; then bad "$n: bd cannot read its database"
     elif ! (cd "$repo" && bd create --dry-run "doctor probe" >/dev/null 2>&1); then bad "$n: bd create --dry-run fails"
     else ok "$n: beads ok (prefix $pfx, $cnt issues)"; fi
+    [ $hadlock = 0 ] && rm -f "$repo/.beads.gate.lock"
   fi
   # Constitution: top-level PRODUCT / DECISIONS / DESIGN (any case, .md optional) and rfcs/, as git tracks them.
   files="$(git -C "$repo" ls-files | grep -iE '^(product|decisions|design)(\.md)?$|^rfcs/' )"
