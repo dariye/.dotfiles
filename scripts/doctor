@@ -90,12 +90,16 @@ for repo in "$PERS"/*/; do
   else
     # Any bd call drops .beads.gate.lock; remove it again when this run made it.
     hadlock=0; [ -e "$repo/.beads.gate.lock" ] && hadlock=1
+    errs="$(cd "$repo" && bd count 2>&1 >/dev/null)"
     pfx="$(cd "$repo" && bd config get issue_prefix 2>/dev/null)"
     cnt="$(cd "$repo" && bd count 2>/dev/null)"
-    if [ -z "$pfx" ]; then bad "$n: beads has no issue_prefix, so bd create fails"
+    rem="$(cd "$repo" && bd dolt remote list 2>/dev/null | grep -v '^No remotes' | awk 'NF>1{print $1}' | head -1)"
+    if echo "$errs" | grep -q "Writes are blocked"; then bad "$n: beads writes blocked by a pending schema migration on a remote-backed database"
+    elif [ -z "$pfx" ]; then bad "$n: beads has no issue_prefix, so bd create fails"
     elif [ -z "$cnt" ]; then bad "$n: bd cannot read its database"
     elif ! (cd "$repo" && bd create --dry-run "doctor probe" >/dev/null 2>&1); then bad "$n: bd create --dry-run fails"
     else ok "$n: beads ok (prefix $pfx, $cnt issues)"; fi
+    [ -n "$rem" ] && warn "$n: beads has a Dolt remote ($rem); personal repos are local only (bd dolt remote remove $rem)"
     [ $hadlock = 0 ] && rm -f "$repo/.beads.gate.lock"
   fi
   # Constitution: top-level PRODUCT / DECISIONS / DESIGN (any case, .md optional) and rfcs/, as git tracks them.
