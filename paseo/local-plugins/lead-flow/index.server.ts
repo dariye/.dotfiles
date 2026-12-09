@@ -23,7 +23,7 @@ export default function contribute(server: PluginServerContext) {
     const isLead = request.provider.startsWith("claude") && !request.labels["paseo.parent-agent-id"];
     const added = [GIT, NAMING];
     if (request.cwd.includes("/.worktrees/")) added.push(WORKTREE);
-    if (isLead) added.unshift(leadGuidance(request.agentId, root === "work" ? local.workGuidance : []));
+    if (isLead) added.unshift(leadGuidance(request.agentId, root === "work" ? local.workGuidance : local.personalGuidance));
     console.log(`[lead-flow] ${request.agentId} (${isLead ? "lead" : "child"}, ${root})`);
     return { ...request, appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ...added] };
   });

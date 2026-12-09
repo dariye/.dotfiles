@@ -20,7 +20,8 @@ Nothing work-specific is in this repo. The plugins and `project-init` read an un
 // ~/.config/paseo/local.json
 {
   "workRoot": "~/workspace/<work root>",
-  "workGuidance": ["extra lines for lead agents in the work root"]
+  "workGuidance": ["extra lines for lead agents in the work root"],
+  "personalGuidance": ["extra lines for lead agents under ~/workspace/personal"]
 }
 ```
 
