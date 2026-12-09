@@ -8,17 +8,21 @@ push**, with `git -C <worktree> push`; builders commit on the branch and never p
 ## Set up
 
 1. Write `<worktree>/.handoff/pr-state.json`: `{"pr": <n>, "head": "<sha>", "handled_comments": [], "handled_checks": [], "rounds": 0}`.
-2. `create_heartbeat` for yourself: cron `*/20 * * * *`, name `pr-<n>-watch`, `expiresIn` 7d, prompt:
+2. Call `subscribe_change_request` with the PR URL (Paseo 0.20.2+). It returns the current state and wakes you after your
+   current turn on failed or passing checks, new comments, reviews, approvals and closure. Each update is a tick: follow "Each tick".
+3. Fallback until the subscription has been seen working on a real PR (inline comments, an update during a busy turn):
+   also `create_heartbeat` for yourself: cron `0 */2 * * *`, name `pr-<n>-watch`, `expiresIn` 7d, prompt:
    `PR watch tick for #<n>: follow ~/.paseo/local-plugins/lead-flow/PR-WATCH.md "Each tick". Reply "quiet" if nothing is new.`
-3. Keep yourself, the builder and the worktree alive until the PR merges or closes.
+   Once it has proven itself, drop this step.
+4. Keep yourself, the builder and the worktree alive until the PR merges or closes.
 
 ## Each tick
 
-A tick that fires while you are mid-turn is dropped; the next one catches up from `pr-state.json`, so never rely on a single tick.
+A tick is a subscription update or a heartbeat. A heartbeat that fires while you are mid-turn is dropped; always catch up from `pr-state.json` and `gh`, never from the update text alone.
 
 1. `gh pr view <n> --json state,mergeable,headRefOid,reviews,comments` and `gh pr checks <n>`.
    Inline review comments: `gh api repos/{owner}/{repo}/pulls/<n>/comments`.
-2. If the state is MERGED or CLOSED: `delete_heartbeat`, report one line to the user, stop.
+2. If the state is MERGED or CLOSED: `unsubscribe_change_request`, `delete_heartbeat` (if set), report one line to the user, stop.
 3. New = check runs that FAILED (pending is not failed) or comments whose id is not in pr-state.json.
    Nothing new: reply "quiet" and stop (keep ticks short; they land in your context).
 4. For failed checks, read the failure (`gh run view <run-id> --log-failed`, trimmed to the error).
