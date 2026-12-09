@@ -6,7 +6,8 @@
 #   project-init <repo> [--node <major>] [--include] [--probe]
 #     --node <major>  run the setup with `mise exec node@<major> --` (only when the repo has no Node version file)
 #     --include       add the listed git-ignored local files to .worktreeinclude
-#     --probe         create a throwaway Paseo worktree, wait for setup, report, clean up
+#     --probe         create a throwaway Paseo worktree, wait for setup, report, clean up.
+#                     A wrapped setup must log "status: ok": exit 2 on FAILED, 3 on no log or timeout
 set -uo pipefail
 LOCAL="$HOME/.config/paseo/local.json"
 WORK="$HOME/workspace/work"
@@ -101,13 +102,22 @@ if [ $probe -eq 1 ]; then
   out="$(paseo workspace create --isolation worktree --path "$repo" --mode branch-off --new-branch "$slug" --worktree-slug "$slug" --base "$base" --json 2>&1)"
   id="$(jq -r .workspaceId <<<"$out" 2>/dev/null)"; wt="$(jq -r .cwd <<<"$out" 2>/dev/null)"
   if [ -z "$id" ] || [ "$id" = null ]; then echo "x probe: could not create worktree: $out"; exit 1; fi
-  s=""; for i in $(seq 1 60); do s="$(head -1 "$wt/.paseo-setup.log" 2>/dev/null)"; case "$s" in "status: ok"*|"status: FAILED"*) break ;; esac; [ -f paseo.json ] && [[ "$(jq -r '.worktree.setup // empty' paseo.json)" == *worktree-setup* ]] || break; sleep 10; done
-  echo "- probe: ${s:-no setup log (setup not wrapped or none)}"
-  [[ "$s" == "status: FAILED"* ]] && tail -5 "$wt/.paseo-setup.log"
+  wrapped=0; [ -f paseo.json ] && [[ "$(jq -r '.worktree.setup // empty' paseo.json)" == *worktree-setup* ]] && wrapped=1
+  s=""
+  if [ $wrapped -eq 1 ]; then
+    for i in $(seq 1 60); do s="$(head -1 "$wt/.paseo-setup.log" 2>/dev/null)"; case "$s" in "status: ok"*|"status: FAILED"*) break ;; esac; sleep 10; done
+  fi
+  # A wrapped setup passes only on positive evidence: "status: ok". No log or still running after 10 min fails.
+  rc=0
+  if [ $wrapped -eq 0 ]; then echo "- probe: worktree created; setup not wrapped (no .paseo-setup.log to check)"
+  elif [[ "$s" == "status: ok"* ]]; then echo "- probe: $s"
+  elif [[ "$s" == "status: FAILED"* ]]; then echo "x probe: $s"; tail -5 "$wt/.paseo-setup.log"; rc=2
+  else echo "x probe: setup did not report ok within 10 min (${s:-no .paseo-setup.log}); check ~/.paseo/daemon.log"; rc=3
+  fi
   rm -f "$wt/.paseo-setup.log"
   paseo workspace archive "$id" >/dev/null 2>&1; sleep 3
   git branch -D "$slug" >/dev/null 2>&1
   [ -d "$wt" ] && echo "! probe worktree left on disk: $wt"
-  [[ "$s" == "status: FAILED"* ]] && exit 2
+  [ $rc -ne 0 ] && exit $rc
 fi
 exit 0
