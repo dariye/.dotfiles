@@ -6,7 +6,7 @@
     "model": "claude-opus-5-5",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "First agent on every task; holds the MCP tools and repo skills. Gathers context, creates the ticket where the repo uses one, writes .handoff/brief.md (everything Codex needs: Codex gets no MCP tools) and a first .handoff/plan.md. Starts the later stages from profiles and reports back. Stops for the user before build. Once the user approved the plan and review is clean, pushes the task branch and opens a draft PR; marking it ready and merging stay the user's."
+    "notes": "First agent on every task; holds the MCP tools and repo skills. Gathers context, creates the ticket where the repo uses one, writes .handoff/brief.md (everything Codex needs: Codex gets only Paseo's own MCP tools, none of the user's connectors) and a first .handoff/plan.md. Starts the later stages from profiles and reports back. Stops for the user before build. Once the user approved the plan and review is clean, pushes the task branch and opens a draft PR; marking it ready and merging stay the user's."
   },
   {
     "id": "scout",
@@ -15,7 +15,7 @@
     "model": "claude-sonnet-5-5",
     "modeId": "acceptEdits",
     "thinkingOptionId": "medium",
-    "notes": "Cheap research stage, used when the result must be a hand-off file (for example for Codex, which has no MCP). Answers one stated question with code, git and MCP tools and writes facts with sources (path:line, ticket key, URL) to the given .handoff/research/<topic>.md. Writes only that file: never edits code or config, commits, posts or moves tickets. Facts, not recommendations."
+    "notes": "Cheap research stage, used when the result must be a hand-off file (for example for Codex, which has none of the user's MCP connectors). Answers one stated question with code, git and MCP tools and writes facts with sources (path:line, ticket key, URL) to the given .handoff/research/<topic>.md. Writes only that file: never edits code or config, commits, posts or moves tickets. Facts, not recommendations."
   },
   {
     "id": "validate",
@@ -34,6 +34,15 @@
     "modeId": "auto",
     "thinkingOptionId": "high",
     "notes": "Second opinion on demand (paseo-advisor). Answers one question in chat with a recommendation and reasoning, from the code, git history and the sources the brief names by local path. Read-only: edits, creates and deletes nothing, writes no hand-off files. Asks before any network fetch; prefers pre-cloned sources. Works without MCP tools. From the other model family than the asking agent when possible."
+  },
+  {
+    "id": "gemini-second-reader",
+    "name": "Second reader · Gemini 4 Hydrogen",
+    "provider": "antigravity",
+    "model": "gemini-4-hydrogen",
+    "modeId": "plan",
+    "thinkingOptionId": "medium",
+    "notes": "Personal repos only (work repos: Claude and Codex only). Opt-in third model family (Gemini): an independent shadow review next to the required reviewer, a challenge to one plan assumption, a check of a draft's claims against its sources, or a tie-breaker when Claude and Codex disagree. Reads the named sources and returns findings in chat, each with a source location, its consequence and what would verify it. Leaves files, git and external systems alone; never the required reviewer or a builder while on trial. Put this scope in the launch prompt: the child never sees these notes."
   },
   {
     "id": "revise-opus",
