@@ -1,5 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { GIT, NAMING, WORKTREE, leadGuidance } from "./server/guidance";
+import { GIT, NAMING, PAGES, WORKTREE, leadGuidance } from "./server/guidance";
 import { loadLocal } from "./server/roots";
 
 const local = loadLocal();
@@ -21,7 +21,7 @@ export default function contribute(server: PluginServerContext) {
     const root = rootOf(request.cwd);
     if (!root) return undefined;
     const isLead = request.provider.startsWith("claude") && !request.labels["paseo.parent-agent-id"];
-    const added = [GIT, NAMING];
+    const added = [GIT, NAMING, PAGES];
     if (request.cwd.includes("/.worktrees/")) added.push(WORKTREE);
     if (isLead) added.unshift(leadGuidance(request.agentId, root === "work" ? local.workGuidance : local.personalGuidance));
     console.log(`[lead-flow] ${request.agentId} (${isLead ? "lead" : "child"}, ${root})`);
