@@ -113,10 +113,24 @@ class GuardTest(unittest.TestCase):
         self.git(self.repo, "switch", "-c", "main")
         self.check("git push origin main", asks=True)
 
-    def test_other_checkout_needs_its_own_report(self):
+    def test_push_via_dash_c_reads_the_target_checkouts_report(self):
         other = self.make_repo("other checkout")
+        other_head = self.git(other, "rev-parse", "HEAD")
+        self.assertNotEqual(other_head, self.head)
+        other_report = other / ".handoff/review.md"
+        other_report.parent.mkdir()
+        other_report.write_text(self.clean(other_head))
+        push = f'git -C "{other}" push origin b'
+
+        self.check(push)
+        self.check("git push origin b", asks=True)
+
         self.report.write_text(self.clean())
-        self.check(f'git -C "{other}" push origin b', asks=True)
+        other_report.unlink()
+        self.check(push, asks=True)
+
+        other_report.write_text(self.clean())
+        self.check(push, asks=True)
 
     def test_draft_creation(self):
         self.check("gh pr create --draft", asks=True)
@@ -169,6 +183,9 @@ class GuardTest(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.check(command, asks=True)
+
+    def test_draft_creation_after_ampersand_requires_lead(self):
+        self.check("true&gh pr create --draft", asks=True, role="build")
 
     def test_command_substitution_is_checked(self):
         for command in (
@@ -297,6 +314,18 @@ class GuardTest(unittest.TestCase):
             for escape in (r"\x67", r"\u0067", rf"\U{0x67:08x}", r"\147"):
                 with self.subTest(role=role, escape=escape):
                     self.check(f"$'{escape}'it push origin main", asks=True, role=role)
-            for command in (r"printf $'\n'", r"printf $'\t'", r"IFS=$'\n' read -r line < f"):
+            for command in (
+                r"printf $'\\\x67'",
+                r"printf $'\\x67 and \x67'",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.check(command, asks=True, role=role)
+            for command in (
+                r"printf $'\n'",
+                r"printf $'\t'",
+                r"IFS=$'\n' read -r line < f",
+                r"printf $'\\x67'",
+                r"printf $'a\\nb'",
+            ):
                 with self.subTest(role=role, command=command):
                     self.check(command, role=role)

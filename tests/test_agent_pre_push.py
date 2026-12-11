@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -96,6 +97,28 @@ class PrePushTest(unittest.TestCase):
         self.assertIn("core.hooksPath is set: agent guard not installed", self.install())
         self.assertFalse((self.repo / "custom-hooks/pre-push").exists())
         self.assertFalse(self.hook.exists())
+
+    def installer_wrapper(self):
+        return (BIN / "project-init").read_bytes().split(b"<<'WRAPPER'\n", 1)[1].split(
+            b"\nWRAPPER\n", 1
+        )[0] + b"\n"
+
+    def test_reports_tracked_wrapper_in_hook_path_ok(self):
+        self.git("config", "core.hooksPath", ".githooks")
+        hook = self.repo / ".githooks/pre-push"
+        hook.parent.mkdir()
+        wrapper = self.installer_wrapper()
+        hook.write_bytes(wrapper)
+        hook.chmod(0o755)
+        self.assertIn(f"- pre-push hook at {hook}: ok", self.install().splitlines())
+        self.assertEqual(hook.read_bytes(), wrapper)
+        self.assertEqual(stat.S_IMODE(hook.stat().st_mode), 0o755)
+
+    def test_tracked_dotfiles_wrapper_matches_installer(self):
+        hook = ROOT / ".githooks/pre-push"
+        self.assertTrue(hook.is_file())
+        self.assertEqual(hook.read_bytes(), self.installer_wrapper())
+        self.assertTrue(os.access(hook, os.X_OK))
 
     def test_unmarked_pushes_with_and_without_helper(self):
         self.install()

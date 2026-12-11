@@ -17,8 +17,10 @@ export function roleOf({ provider, labels, background }: RoleInput): Role {
 }
 
 export function rootOf(cwd: string, roots: Roots): Root | undefined {
-  return (["work", "personal"] as const).find((root) =>
-    cwd === roots[root] || cwd.startsWith(roots[root].replace(/\/$/, "") + "/"));
+  return (["work", "personal"] as const).find((root) => {
+    const base = roots[root].replace(/\/+$/, "");
+    return cwd === base || cwd.startsWith(base + "/");
+  });
 }
 
 export function additions(

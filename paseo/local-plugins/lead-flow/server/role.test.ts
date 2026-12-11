@@ -40,6 +40,15 @@ describe("additions", () => {
     });
   }
 
+  test("lead at the personal root configured with a trailing slash", () => {
+    const [lead, ...rules] = additions(
+      { ...request, cwd: "/personal" }, "lead", { ...roots, personal: "/personal/" },
+      (root) => [`Guidance for ${root}`],
+    );
+    expect(lead).toContain("Guidance for personal");
+    expect(rules).toEqual([GIT, NAMING, PAGES]);
+  });
+
   test("stage rules travel outside the roots and to background agents", () => {
     expect(linesFor("/outside/example", "build")).toEqual([STAGES.build]);
     expect(linesFor("/personal/example", "build", true)).toEqual([GIT, NAMING, PAGES, STAGES.build]);
