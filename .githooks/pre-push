@@ -1,0 +1,5 @@
+#!/bin/sh
+# paseo agent-pre-push wrapper
+[ -n "${PASEO_AGENT_ID:-}" ] || exit 0
+[ -x "$HOME/.paseo/bin/agent-pre-push" ] || { echo "agent-pre-push missing: run rcup" >&2; exit 1; }
+exec "$HOME/.paseo/bin/agent-pre-push" "$@"

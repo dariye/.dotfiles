@@ -30,6 +30,8 @@ The Claude hook checks the last round just before a lead runs `git -C <worktree>
 
 The native hook guards cooperating agents against mistakes. Deliberate bypass is outside its protection.
 
+This repo tracks the wrapper in `.githooks/pre-push`, so Git runs it directly wherever `core.hooksPath=.githooks` and the checkout contains it. In a checkout under a configured root, `project-init` reports it as installed.
+
 `project-init` installs the wrapper only in a vacant Git hook slot with `core.hooksPath` unset. If it leaves the slot alone, an existing shell hook can call the helper with this line while Git's full ref list is still available on stdin:
 
 ```sh
