@@ -4,5 +4,5 @@
   "version": "0.0.0",
   "files": ["paseo-plugin.json", "OVERVIEW.md", "index.server.ts", "server/"],
   "scripts": { "typecheck": "tsc --noEmit" },
-  "devDependencies": { "@getpaseo/plugin": "0.17.4", "typescript": "^5.9.3" }
+  "devDependencies": { "@getpaseo/plugin": "0.17.4", "typescript": "^5.9.3", "@types/bun": "^1" }
 }

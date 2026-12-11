@@ -7,7 +7,12 @@ Paseo worktree (path contains /.worktrees/), the first push of a non-main branch
 gh pr create, except `gh pr create --draft` from such a worktree branch; gh pr merge; and commit-like git commands (commit, merge,
 cherry-pick, revert, rebase, am) when the branch is main/master or the command switches to it.
 Everything else passes, so allow-all / bypass modes are not interrupted.
-Quoted strings and heredoc bodies are ignored, so a message that mentions "git push" passes.
+Unmarked shells use the legacy rules above. For Paseo agents, pushes and draft creation
+require a lead role and a clean review of the resolved checkout's HEAD just before
+the command runs. The record is unsigned: a lead can write a false one.
+Detection uses command text only. It does not see commands hidden in bash -c or sh -c,
+aliases, full paths to git or unsupported global options such as --git-dir. Quoted
+strings and heredoc bodies are ignored when looking for commands.
 """
 import json, os, re, shlex, subprocess, sys
 
@@ -116,19 +121,87 @@ def approved_push(segment: str):
     return f"git push of {branch}: no open PR of yours for it yet, so this needs the user's approval."
 
 
+def review_clean(d: str):
+    top = git(d, "rev-parse", "--show-toplevel")
+    head = git(d, "rev-parse", "HEAD")
+    if not top or not head:
+        return "Could not resolve the checkout and its HEAD for review."
+    report = os.path.join(top, ".handoff", "review.md")
+    try:
+        with open(report, encoding="utf-8") as file:
+            lines = file.read().splitlines()
+    except (OSError, UnicodeError):
+        return f"Missing or unreadable review record: {report}."
+    reviewed = [i for i, line in enumerate(lines) if line.startswith("Reviewed:")]
+    if not reviewed or not re.fullmatch(r"Reviewed: [0-9a-fA-F]{40}", lines[reviewed[-1]]):
+        return f"The last Reviewed line in {report} must contain a full SHA."
+    index = reviewed[-1]
+    if lines[index] != f"Reviewed: {head}":
+        return f"The last review in {report} does not match HEAD ({head})."
+    if lines[index + 1:index + 2] != ["Open: 0 blocker, 0 should-fix"]:
+        return f"The last review in {report} must have zero blockers and should-fix findings."
+    if any(line.startswith("Open:") for line in lines[index + 2:]):
+        return f"The last review in {report} contains an extra Open line."
+    return None
+
+
+# Literal shell words only: no expansion, redirection or command operators.
+SHELL_WORD = r"""(?:[a-zA-Z0-9_./:=+,@%!-]|'[^']*'|"[^"$`\\!]*")+"""
+SINGLE_COMMAND = re.compile(rf"{SHELL_WORD}(?:[ \t]+{SHELL_WORD})*")
+
+
+def approved_agent_command(kind: str):
+    role = os.environ.get("PASEO_FLOW_ROLE")
+    if role != "lead":
+        return f"{kind} requires the lead role (current role: {role or 'unset'})."
+    if not SINGLE_COMMAND.fullmatch(cmd.strip()):
+        return f"Run {kind} as a single command with literal arguments."
+    argv = shlex.split(cmd)
+    d = cwd
+    if kind == "git push":
+        if argv[:2] == ["git", "-C"] and len(argv) >= 5:
+            d = os.path.join(cwd, argv[2])
+            argv = ["git", *argv[3:]]
+        if argv[:2] != ["git", "push"]:
+            return "Use git [-C <dir>] push [-u|--set-upstream] origin <branch>."
+        args = argv[2:]
+        if args[:1] in (["-u"], ["--set-upstream"]):
+            args = args[1:]
+        if len(args) != 2 or args[0] != "origin":
+            return "Specify origin and the current branch explicitly."
+    else:
+        if argv[:3] != ["gh", "pr", "create"] or "--draft" not in argv[3:]:
+            return "Use gh pr create --draft as its own command."
+        if any(arg.startswith(("--web", "--head", "-w", "-H", "--draft=")) for arg in argv[3:]):
+            return "Draft creation requires --draft and cannot use --web or --head."
+    branch = git(d, "symbolic-ref", "--short", "HEAD")
+    if not branch or branch in ("main", "master"):
+        return f"{kind} from {branch or 'an unknown branch'} needs the user's approval."
+    if kind == "git push" and args[1] != branch:
+        return f"Push only the current branch ({branch})."
+    return review_clean(d)
+
+
 nohd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\s*(\n|$)", "\n", cmd, flags=re.S)
+agent = bool(os.environ.get("PASEO_AGENT_ID"))
+# Preserve a token at quoted argument positions so git -C "path with spaces" is detected.
+def command_code(segment: str) -> str:
+    return re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"",
+                  " QUOTED " if agent else " ", segment)
+
+
 for seg in re.split(r"&&|\|\||;|\||\n", nohd):
-    bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", seg)
+    bare = command_code(seg)
     if re.search(GIT + r"push(\s|$)", " " + bare):
-        reason = approved_push(seg.strip())
+        reason = approved_agent_command("git push") if agent else approved_push(seg.strip())
         if reason:
             ask(reason)
 if re.search(r"(?:^|[;&|(`\s])gh\s+pr\s+merge(\s|$)", code):
     ask("gh pr merge lands on main: needs the user's approval.")
 for seg in re.split(r"&&|\|\||;|\||\n", nohd):
-    bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", seg)
+    bare = command_code(seg)
     if re.search(r"(?:^|[(`\s])gh\s+pr\s+create(\s|$)", " " + bare):
-        reason = approved_draft_pr(seg.strip())
+        reason = approved_agent_command("gh pr create") if agent else approved_draft_pr(seg.strip())
         if reason:
             ask(reason)
 

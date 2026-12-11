@@ -7,7 +7,7 @@
       "ES2023"
     ],
     "types": [
-      "react"
+      "node"
     ],
     "jsx": "react-jsx",
     "strict": true,

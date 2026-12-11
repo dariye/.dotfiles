@@ -1,0 +1,21 @@
+#!/bin/bash
+# Git pre-push policy for Paseo sessions.
+[ -n "${PASEO_AGENT_ID:-}" ] || exit 0
+
+refuse() {
+  printf '%s; the user can push from their own shell\n' "$1" >&2
+  exit 1
+}
+
+case "${PASEO_FLOW_ROLE:-}" in
+  lead) ;;
+  '') refuse "agent-pre-push: the lead-flow plugin did not mark this agent" ;;
+  *) refuse "agent-pre-push: role $PASEO_FLOW_ROLE cannot push" ;;
+esac
+
+while read -r _local_ref _local_oid remote_ref _remote_oid; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master) refuse "agent-pre-push: cannot push $remote_ref" ;;
+  esac
+done
+exit 0
