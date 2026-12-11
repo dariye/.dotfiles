@@ -97,7 +97,37 @@ else
   echo "! no remote: worktrees branch off the local $(git symbolic-ref --short HEAD 2>/dev/null)"
 fi
 
-# 5. probe
+# 5. agent pre-push guard
+install_pre_push() {
+  local hooks slot wrapper
+  hooks="$(git rev-parse --path-format=absolute --git-path hooks)" || return 1
+  slot="$hooks/pre-push"
+  wrapper="$(cat <<'WRAPPER'
+#!/bin/sh
+# paseo agent-pre-push wrapper
+[ -n "${PASEO_AGENT_ID:-}" ] || exit 0
+[ -x "$HOME/.paseo/bin/agent-pre-push" ] || { echo "agent-pre-push missing: run rcup" >&2; exit 1; }
+exec "$HOME/.paseo/bin/agent-pre-push" "$@"
+WRAPPER
+)"
+  if [ ! -L "$slot" ] && [ -f "$slot" ] && [ -x "$slot" ] && printf '%s\n' "$wrapper" | cmp -s - "$slot"; then
+    echo "- pre-push hook at $slot: ok"
+    return 0
+  fi
+  if ! git config --get core.hooksPath >/dev/null && [ ! -e "$slot" ] && [ ! -L "$slot" ]; then
+    mkdir -p "$(dirname "$slot")" || return 1
+    if (set -o noclobber; printf '%s\n' "$wrapper" > "$slot"); then
+      chmod +x "$slot" || return 1
+      echo "+ installed agent pre-push hook at $slot"
+      return 0
+    fi
+  fi
+  echo "! pre-push hook exists at $slot: agent pushes are NOT guarded here"
+  echo "  See paseo/README.md (Existing pre-push hooks) to add the guard by hand."
+}
+install_pre_push || exit 1
+
+# 6. probe
 if [ $probe -eq 1 ]; then
   base="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo "refs/heads/$(git symbolic-ref --short HEAD)")"
   slug="project-init-probe-$$"
