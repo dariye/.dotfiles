@@ -215,3 +215,42 @@ class GuardTest(unittest.TestCase):
         self.check('echo "git push"', role="worker")
         self.check("grep push", role="worker")
         self.check("git commit -F - <<EOF\ngit push origin main\nEOF", role="worker")
+
+    def test_deep_nesting_asks_without_crashing(self):
+        for depth in (65, 1200):
+            with self.subTest(depth=depth):
+                self.check("echo " + "$(" * depth + "git push origin main" + ")" * depth,
+                           asks=True, role="worker")
+
+    def test_malformed_agent_input_still_asks(self):
+        self.check(True, asks=True, role="worker")
+
+    def test_checks_every_git_and_gh_word(self):
+        for command in (
+            "env -u git git push origin main",
+            "exec -a git git push origin main",
+            "env -u gh gh pr create --title x",
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_ansi_c_quoting_asks(self):
+        self.check("echo $'\\''\ngit push origin main\necho '", asks=True, role="worker")
+
+    def test_escaped_nested_backticks_ask(self):
+        self.check("echo \x60echo \\\x60git push origin main\\\x60 \x60",
+                   asks=True, role="worker")
+
+    def test_parameter_expansion_with_hash_asks(self):
+        for command in (
+            "echo ${x:- #}; git push origin main",
+            "echo ${x/ #/y}; git push origin main",
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_substitutions_in_unquoted_heredocs_ask(self):
+        for substitution in ("$(git push origin main)", "\x60git push origin main\x60"):
+            with self.subTest(substitution=substitution):
+                self.check(f"cat <<EOF\n{substitution}\nEOF", asks=True, role="worker")
+                self.check(f"cat <<'EOF'\n{substitution}\nEOF", role="worker")
