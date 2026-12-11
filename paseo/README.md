@@ -1,16 +1,40 @@
 # paseo
 
-Config for [Paseo](https://paseo.sh) coding agents: two local plugins, two worktree scripts and the agent profiles. `rcup` links them into `~/.paseo/`. The plugin folders are linked whole (`SYMLINK_DIRS` in `rcrc`), because Paseo's bundler refuses modules whose real path is outside the plugin folder.
+Config for [Paseo](https://paseo.sh) coding agents: two local plugins, three scripts and the agent profiles. `rcup` links them into `~/.paseo/`. The plugin folders are linked whole (`SYMLINK_DIRS` in `rcrc`), because Paseo's bundler refuses modules whose real path is outside the plugin folder.
 
 | Path | What it does |
 |---|---|
 | `local-plugins/lead-flow/` | Adds the working rules to agents' system prompts: the git rule for every agent, the setup-log rule in worktrees, the plan -> build -> review -> PR flow for lead agents (plan review only when the change needs it; research goes to scouts). `PR-WATCH.md` is the PR loop. |
 | `local-plugins/env-router/` | Puts worktrees under their identity root (work or personal) and injects an allowlist of mise variables into each agent. |
 | `bin/worktree-setup` | Wraps a worktree setup command and writes `.paseo-setup.log` (`status: running / ok / FAILED`). |
-| `bin/project-init` | Prepares a repo for Paseo worktrees: a local `paseo.json`, exclude lines, `.worktreeinclude` candidates and an optional `--probe`. |
+| `bin/project-init` | Prepares a repo for Paseo worktrees: a local `paseo.json`, exclude lines, a Git pre-push wrapper, `.worktreeinclude` candidates and an optional `--probe`. |
+| `bin/agent-pre-push` | Lets only Paseo leads push and blocks updates and deletions of main and master. |
 | `profiles.json` | The agent profiles (`daemon.agentProfiles`). Not linked. |
 
-The research subagents the leads call live in `claude/agents/` (`scout` on Sonnet, `web-scout` on Haiku), linked into `~/.claude/agents/`. The git guards the agents rely on live in `claude/hooks/`: `guard-main-push.sh` asks before main commits and pushes (except a Paseo worktree branch's first push and `gh pr create --draft`, so leads can open draft PRs), and `no-git-hook-bypass.sh` denies skipped hooks.
+The research subagents live in `claude/agents/` and link into `~/.claude/agents/`. Leads use the Sonnet `scout` and Haiku `web-scout` for research.
+
+## Stage labels and review
+
+Set `labels: {"flow.stage": "<stage>"}` when launching a stage from a profile. The supported stages are `validate`, `settle`, `build`, `review`, `second-reader` and `advisor`. Interactive agents get the matching stage rules even outside the configured roots. The plugin exports `PASEO_FLOW_ROLE` on agent opens. An unlabelled, foreground Claude agent with no parent is a `lead`. Other unlabelled agents are `worker`, and an invalid stage label gets `unknown`.
+
+The required reviewer appends each round to `<repo toplevel>/.handoff/review.md`. A clean round starts with these adjacent lines:
+
+```text
+Reviewed: <full 40-character HEAD sha>
+Open: 0 blocker, 0 should-fix
+```
+
+The Claude hook checks the last round just before a lead runs `git -C <worktree> push origin <branch>` or `gh pr create --draft`. A missing, stale or open round prompts for approval. Gemini 4 Neon is an optional second reader for personal repos and writes `review-gemini.md`.
+
+## Existing pre-push hooks
+
+`project-init` installs the wrapper only in a vacant Git hook slot with `core.hooksPath` unset. If it reports that agent pushes are unguarded, an existing shell hook can call the helper with this line while Git's full ref list is still available on stdin:
+
+```sh
+[ -z "${PASEO_AGENT_ID:-}" ] || { "$HOME/.paseo/bin/agent-pre-push" "$@" || exit 1; }
+```
+
+The helper consumes stdin for leads. If the existing hook also reads the ref list, preserve and replay it to both checks when integrating by hand. Unmarked shells keep their existing behavior.
 
 ## Machine-specific values
 
@@ -20,12 +44,11 @@ Nothing work-specific is in this repo. The plugins and `project-init` read an un
 // ~/.config/paseo/local.json
 {
   "workRoot": "~/workspace/<work root>",
-  "workGuidance": ["extra lines for lead agents in the work root"],
   "personalGuidance": ["extra lines for lead agents under ~/workspace/personal"]
 }
 ```
 
-Without it, the work root is `~/workspace/work` and there are no extra lines. If the file exists but is not valid JSON, agents are told so in their prompt.
+Without the overlay, the roots default to `~/workspace/work` and `~/workspace/personal`. Store work-only lines in `<workRoot>/.paseo/guidance.json` as `{"workGuidance": ["extra line"]}`. Lead-flow reads it fresh on each interactive work-lead open. An absent file falls back to the overlay's legacy `workGuidance`. An empty array overrides it. On a malformed or unreadable file the lead is asked to report the path. This limits incidental reads. Filesystem access still permits reading the file.
 
 ## Set up
 
