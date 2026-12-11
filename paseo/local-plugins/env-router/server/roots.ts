@@ -5,8 +5,8 @@ import { join } from "node:path";
 /**
  * The two identity roots, read once at plugin load. Machine-specific values live in an
  * untracked overlay, ~/.config/paseo/local.json, so this code can be versioned publicly:
- *   { "workRoot": "~/workspace/<name>", "workGuidance": ["line", ...], "personalGuidance": ["line", ...] }
- * Without it the work root is ~/workspace/work (the dotfiles default) and there is no extra guidance.
+ *   { "workRoot": "~/workspace/<name>", "personalRoot": "~/workspace/personal", "workGuidance": ["line", ...], "personalGuidance": ["line", ...] }
+ * Without it the roots are ~/workspace/work and ~/workspace/personal and there is no extra guidance.
  * Copy kept identical in env-router and lead-flow (each plugin loads on its own).
  */
 export const LOCAL_FILE = join(homedir(), ".config", "paseo", "local.json");
@@ -34,8 +34,9 @@ export function loadLocal(file = LOCAL_FILE): Local {
     return local; // no overlay: defaults
   }
   try {
-    const cfg = JSON.parse(raw) as { workRoot?: unknown; workGuidance?: unknown; personalGuidance?: unknown };
+    const cfg = JSON.parse(raw) as { workRoot?: unknown; personalRoot?: unknown; workGuidance?: unknown; personalGuidance?: unknown };
     if (typeof cfg.workRoot === "string" && cfg.workRoot) local.roots.work = expand(cfg.workRoot);
+    if (typeof cfg.personalRoot === "string" && cfg.personalRoot) local.roots.personal = expand(cfg.personalRoot);
     if (Array.isArray(cfg.workGuidance)) local.workGuidance = cfg.workGuidance.filter((l) => typeof l === "string");
     if (Array.isArray(cfg.personalGuidance)) local.personalGuidance = cfg.personalGuidance.filter((l) => typeof l === "string");
   } catch (e) {

@@ -46,6 +46,10 @@ for mise, `WORKSPACE_WORK_ROOT` if the work root is not called `work/`) go in
 is never tracked here. Likewise, leak-check terms that would themselves
 identify an employer go in `~/.config/leak-check/patterns`, not in this repo.
 
+## Agent workflow
+
+The agent setup in `claude/` and `paseo/` (the staged Paseo flow with cross-family review, the lead-flow plugin, scouts and git guards) is also published on its own, with a worked example and project templates, as [agent-workflow](https://github.com/dariye/agent-workflow). This repo stays the live source; agent-workflow is the curated copy.
+
 ## Workspace layout
 
 `~/workspace` holds exactly three directories, so work and personal material
