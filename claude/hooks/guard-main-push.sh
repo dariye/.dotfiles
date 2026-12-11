@@ -12,7 +12,7 @@ require a lead role and a clean review of the resolved checkout's HEAD just befo
 the command runs. The record is unsigned: a lead can write a false one.
 Detection uses command text only. It does not see commands hidden in bash -c or sh -c,
 aliases or full paths to git. For marked agents, detection tokenizes shell segments
-after removing heredoc bodies. It does not interpret shell expansions.
+and checks command substitutions. Heredoc bodies are skipped.
 """
 import json, os, re, shlex, subprocess, sys
 
@@ -213,41 +213,157 @@ def approved_agent_command(kind: str, argv: list[str]):
     return review_clean(d)
 
 
+HEREDOC = re.compile(r"""<<(-?)[ \t]*(['"]?)(\w+)\2(?=[\s;&|()]|$)""")
+
+
 def agent_segments(command: str):
-    # Mask quoted and escaped punctuation before finding segment boundaries.
-    protected = re.sub(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\[\s\S]""",
-                       lambda match: " " * len(match[0]), command)
-    start = 0
-    for boundary in re.finditer(r"[;&|()\n]", protected):
-        yield command[start:boundary.start()]
-        start = boundary.end()
-    yield command[start:]
+    """Split commands while keeping quoted words and visiting substitutions."""
+    segments = []
+    pos = 0
+
+    def scan(end=""):
+        nonlocal pos
+        segment = []
+        heredocs = []
+        quote = ""
+        word_start = True
+        while pos < len(command):
+            char = command[pos]
+            if not quote and char == end:
+                pos += 1
+                break
+            if char == "\\" and quote != "'":
+                pair = command[pos:pos + 2]
+                if pair != "\\\n":
+                    segment.append(pair)
+                    word_start = False
+                pos += len(pair)
+                continue
+            if not quote and char == "#" and word_start:
+                newline = command.find("\n", pos)
+                pos = len(command) if newline == -1 else newline
+                continue
+            if quote != "'" and (char == "\x60" or command.startswith("$(", pos)):
+                pos += 1 if char == "\x60" else 2
+                scan("\x60" if char == "\x60" else ")")
+                segment.append("__substitution__")
+                word_start = False
+                continue
+            if char == quote:
+                quote = ""
+            elif not quote and char in "'\"":
+                quote = char
+            elif not quote and char == "(":
+                segments.append("".join(segment))
+                segment.clear()
+                pos += 1
+                scan(")")
+                word_start = True
+                continue
+            elif not quote and command.startswith("<<", pos) and not command.startswith("<<<", pos):
+                match = HEREDOC.match(command, pos)
+                if match is None:
+                    raise ValueError("unsupported heredoc delimiter")
+                heredocs.append((match[3], bool(match[1])))
+                segment.append(match[0])
+                pos = match.end()
+                word_start = False
+                continue
+            elif not quote and command.startswith("<<<", pos):
+                segment.append("<<<")
+                pos += 3
+                word_start = True
+                continue
+            elif not quote and char in ";&|)\n":
+                segments.append("".join(segment))
+                segment.clear()
+                pos += 1
+                word_start = True
+                if char == "\n":
+                    for delimiter, strip_tabs in heredocs:
+                        while pos < len(command):
+                            line_end = command.find("\n", pos)
+                            if line_end == -1:
+                                line_end = len(command)
+                            line = command[pos:line_end]
+                            pos = min(line_end + 1, len(command))
+                            if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+                                break
+                        else:
+                            raise ValueError("unterminated heredoc")
+                    heredocs.clear()
+                continue
+            segment.append(char)
+            word_start = not quote and char in " \t<>"
+            pos += 1
+        else:
+            if end or quote or heredocs:
+                raise ValueError("unterminated shell syntax")
+        segments.append("".join(segment))
+
+    scan()
+    return segments
 
 
-def contains_in_order(argv, *words):
-    remaining = iter(argv)
-    return all(word in remaining for word in words)
+GIT_GLOBAL_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
+                     "--super-prefix", "--attr-source", "--exec-path"}
+GIT_GLOBAL_SWITCHES = {"-p", "-P", "--paginate", "--no-pager", "--no-replace-objects",
+                       "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--bare",
+                       "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs",
+                       "--icase-pathspecs", "--version", "-v", "--help", "-h",
+                       "--html-path", "--man-path", "--info-path"}
+GH_GLOBAL_VALUES = {"-R", "--repo"}
+GH_GLOBAL_SWITCHES = {"--help", "-h", "--version", "-v"}
+
+
+def subcommand(argv, start, value_flags, switches):
+    while start < len(argv):
+        arg = argv[start]
+        flag, equals, _ = arg.partition("=")
+        if not arg.startswith("-"):
+            return start
+        if flag in value_flags:
+            start += 1 if equals else 2
+            if start > len(argv):
+                raise ValueError("option is missing its value")
+        elif arg in switches:
+            start += 1
+        else:
+            raise ValueError("unknown global option")
+    return start
+
+
+def guarded_command(argv):
+    for index, tool in enumerate(argv):
+        if tool == "git":
+            command = subcommand(argv, index + 1, GIT_GLOBAL_VALUES, GIT_GLOBAL_SWITCHES)
+            return "git push" if argv[command:command + 1] == ["push"] else None
+        if tool == "gh":
+            group = subcommand(argv, index + 1, GH_GLOBAL_VALUES, GH_GLOBAL_SWITCHES)
+            if argv[group:group + 1] == ["pr"]:
+                command = subcommand(argv, group + 1, GH_GLOBAL_VALUES, GH_GLOBAL_SWITCHES)
+                if argv[command:command + 1] == ["create"]:
+                    return "gh pr create"
+            return None
+    return None
 
 
 nohd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\s*(\n|$)", "\n", cmd, flags=re.S)
 agent = bool(os.environ.get("PASEO_AGENT_ID"))
 if agent:
-    for seg in agent_segments(nohd):
-        lexer = shlex.shlex(seg, posix=True, punctuation_chars="<>")
-        lexer.whitespace_split = True
-        lexer.commenters = ""
-        try:
+    try:
+        for seg in agent_segments(cmd):
+            lexer = shlex.shlex(seg, posix=True, punctuation_chars="<>")
+            lexer.whitespace_split = True
+            lexer.commenters = ""
             argv = list(lexer)
-        except ValueError:
-            ask("Could not parse the shell command. Run it with literal arguments.")
-        if contains_in_order(argv, "git", "push"):
-            reason = approved_agent_command("git push", argv)
-            if reason:
-                ask(reason)
-        if contains_in_order(argv, "gh", "pr", "create"):
-            reason = approved_agent_command("gh pr create", argv)
-            if reason:
-                ask(reason)
+            kind = guarded_command(argv)
+            if kind:
+                reason = approved_agent_command(kind, argv)
+                if reason:
+                    ask(reason)
+    except ValueError:
+        ask("Could not classify the shell command. Run it with literal arguments.")
 else:
     for seg in re.split(r"&&|\|\||;|\||\n", nohd):
         bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", seg)

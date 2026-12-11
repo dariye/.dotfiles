@@ -169,3 +169,49 @@ class GuardTest(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.check(command, asks=True)
+
+    def test_command_substitution_is_checked(self):
+        for command in (
+            "echo \x60git push origin main\x60",
+            "x=\x60git push origin main\x60",
+            'echo "$(git push origin main)"',
+            'echo "\x60git push origin main\x60"',
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_apostrophes_in_comments_do_not_hide_commands(self):
+        self.check("# Let's push the branch\ngit push origin main\n# that's it",
+                   asks=True, role="worker")
+
+    def test_continuation_is_joined_before_tokenizing(self):
+        for command in ("git \\\npush origin main", f"git -C {self.repo} \\\npush origin main"):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_only_real_subcommands_are_checked(self):
+        for command in (
+            "git stash push -u -m tag",
+            "git log --grep push",
+            "gh pr list --search create",
+            f'git --work-tree "{self.repo}" -c core.pager=cat log --grep push',
+        ):
+            with self.subTest(command=command):
+                self.check(command, role="worker")
+        for command in (
+            f'git --work-tree "{self.repo}" push origin main',
+            "git --git-dir=.git push origin main",
+            "git --unknown-option status",
+            "gh --unknown-option pr list",
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_reviewed_simple_commands_and_read_only_mentions_still_pass(self):
+        self.report.write_text(self.clean())
+        self.check(f'git -C "{self.repo}" push origin b')
+        self.check(f'git -C "{self.repo}" push -u origin b')
+        self.check("gh pr create --draft --title Draft")
+        self.check('echo "git push"', role="worker")
+        self.check("grep push", role="worker")
+        self.check("git commit -F - <<EOF\ngit push origin main\nEOF", role="worker")
