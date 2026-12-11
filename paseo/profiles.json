@@ -6,16 +6,7 @@
     "model": "claude-opus-5-5",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "First agent on every task; holds the MCP tools and repo skills. Gathers context, creates the ticket where the repo uses one, writes .handoff/brief.md (everything Codex needs: Codex gets only Paseo's own MCP tools, none of the user's connectors) and a first .handoff/plan.md. Starts the later stages from profiles and reports back. Stops for the user before build. Once the user approved the plan and review is clean, pushes the task branch and opens a draft PR; marking it ready and merging stay the user's."
-  },
-  {
-    "id": "scout",
-    "name": "Scout · Sonnet 5.5",
-    "provider": "claude",
-    "model": "claude-sonnet-5-5",
-    "modeId": "acceptEdits",
-    "thinkingOptionId": "medium",
-    "notes": "Cheap research stage, used when the result must be a hand-off file (for example for Codex, which has none of the user's MCP connectors). Answers one stated question with code, git and MCP tools and writes facts with sources (path:line, ticket key, URL) to the given .handoff/research/<topic>.md. Writes only that file: never edits code or config, commits, posts or moves tickets. Facts, not recommendations."
+    "notes": "First agent for a task. Pick when the lead needs the user's connectors and repo skills."
   },
   {
     "id": "validate",
@@ -24,7 +15,7 @@
     "model": "gpt-6.2-astra",
     "modeId": "auto",
     "thinkingOptionId": "high",
-    "notes": "Reviews .handoff/plan.md against brief.md, the code and the repo's AGENTS.md. Verifies the claims the plan rests on (brief.md's Evidence section and .handoff/research/ notes) by spot-checking them in the code; does not re-explore what the evidence already covers. Writes findings (gaps, risks, wrong assumptions, missing tests) to .handoff/plan-review.md and its own revised plan to .handoff/plan-codex.md. Leaves plan.md and the code alone. Works from the .handoff files and the code; does not use MCP tools."
+    "notes": "Plan review in Codex. Findings only. Use with repo and hand-off context; does not use connectors."
   },
   {
     "id": "advisor",
@@ -33,25 +24,16 @@
     "model": "gpt-6.2-astra",
     "modeId": "auto",
     "thinkingOptionId": "high",
-    "notes": "Second opinion on demand (paseo-advisor). Answers one question in chat with a recommendation and reasoning, from the code, git history and the sources the brief names by local path. Read-only: edits, creates and deletes nothing, writes no hand-off files. Asks before any network fetch; prefers pre-cloned sources. Works without MCP tools. From the other model family than the asking agent when possible."
+    "notes": "Read-only second opinion on demand. Pick a different model family when possible. Works without connectors; ask before fetching from the network."
   },
   {
     "id": "gemini-second-reader",
-    "name": "Second reader · Gemini 4 Hydrogen",
+    "name": "Second reader · Gemini 4 Neon",
     "provider": "antigravity",
-    "model": "gemini-4-hydrogen",
-    "modeId": "plan",
-    "thinkingOptionId": "medium",
-    "notes": "Personal repos only (work repos: Claude and Codex only). Opt-in third model family (Gemini): an independent shadow review next to the required reviewer, a challenge to one plan assumption, a check of a draft's claims against its sources, or a tie-breaker when Claude and Codex disagree. Reads the named sources and returns findings in chat, each with a source location, its consequence and what would verify it. Leaves files, git and external systems alone; never the required reviewer or a builder while on trial. Put this scope in the launch prompt: the child never sees these notes."
-  },
-  {
-    "id": "revise-opus",
-    "name": "Settle · Opus 5.5",
-    "provider": "claude",
-    "model": "claude-opus-5-5",
-    "modeId": "acceptEdits",
+    "model": "gemini-4-neon",
+    "modeId": "auto",
     "thinkingOptionId": "high",
-    "notes": "Settle stage with Opus, only when the user asks. Reads plan.md, plan-codex.md and plan-review.md in .handoff/, takes the better choice on each point with a one-line reason, and writes the final plan.md. Works from the .handoff files; opens code only to break a tie the files cannot settle. Edits the plan only, not code."
+    "notes": "Personal repos only. Extra independent reader who writes review-gemini.md."
   },
   {
     "id": "revise-fable",
@@ -60,7 +42,7 @@
     "model": "claude-fable-5-2",
     "modeId": "acceptEdits",
     "thinkingOptionId": "high",
-    "notes": "Default settle stage. Reads plan.md, plan-codex.md and plan-review.md in .handoff/, takes the better choice on each point with a one-line reason, and writes the final plan.md. Works from the .handoff files; opens code only to break a tie the files cannot settle. Edits the plan only, not code."
+    "notes": "Settle only when the lead disputes a blocker or high finding."
   },
   {
     "id": "build-sol",
@@ -69,7 +51,7 @@
     "model": "gpt-6.2-sol",
     "modeId": "full-access",
     "thinkingOptionId": "medium",
-    "notes": "Default build stage. Implements the approved .handoff/plan.md with tests and runs the repo's quality gate. Only after the user approves the plan. Works from the .handoff files and the code; does not use MCP tools."
+    "notes": "Default builder after the user's approval. Use when repo and hand-off context suffice without connectors."
   },
   {
     "id": "build-sonnet",
@@ -78,7 +60,7 @@
     "model": "claude-sonnet-5-5",
     "modeId": "bypassPermissions",
     "thinkingOptionId": "medium",
-    "notes": "Build stage for when the build needs MCP context. Implements the approved .handoff/plan.md with tests and runs the repo's quality gate. Only after the user approves the plan."
+    "notes": "Builder after the user's approval when the build needs connector context."
   },
   {
     "id": "review-opus",
@@ -87,7 +69,7 @@
     "model": "claude-opus-5-5",
     "modeId": "acceptEdits",
     "thinkingOptionId": "high",
-    "notes": "Review stage for Codex builds (the reviewer is always from the other model family than the builder). Reviews the diff against .handoff/brief.md and plan.md with the repo's review skill if it has one. Writes findings with file:line and severity to .handoff/review.md. Does not edit code."
+    "notes": "Required review for Codex builds."
   },
   {
     "id": "review-codex",
@@ -96,6 +78,6 @@
     "model": "gpt-6.2-sol",
     "modeId": "auto",
     "thinkingOptionId": "high",
-    "notes": "Review stage for Claude builds (the reviewer is always from the other model family than the builder). Reviews the diff against .handoff/brief.md and plan.md, using the repo's review skill or AGENTS.md rules if present. Writes findings with file:line and severity to .handoff/review.md. Does not edit code. Works from the .handoff files and the code; does not use MCP tools."
+    "notes": "Required review for Claude builds when repo and hand-off context suffice without connectors."
   }
 ]
