@@ -8,7 +8,7 @@ The user's approval covers fix pushes to the draft PR's branch until it merges. 
 2. Call `subscribe_change_request` with the PR URL (Paseo 0.20.2+). It returns the current state and wakes you after your
    current turn on failed or passing checks, new comments, reviews, approvals and closure. Each update is a tick: follow "Each tick".
 3. Fallback until the subscription has been seen working on a real PR (inline comments, an update during a busy turn):
-   also `create_heartbeat` for yourself: cron `0 */2 * * *`, name `pr-<n>-watch`, `expiresIn` 7d, prompt:
+   also `create_heartbeat` for yourself: cron `0 */2 * * *`, name `pr-<n>-watch`, `expiresIn` `168h` (hours; Paseo rejects `7d`), prompt:
    `PR watch tick for #<n>: follow ~/.paseo/local-plugins/lead-flow/PR-WATCH.md "Each tick". Reply "quiet" if nothing is new.`
    Once it has proven itself, drop this step.
 4. Keep yourself, the builder and the worktree alive until the PR merges or closes.
