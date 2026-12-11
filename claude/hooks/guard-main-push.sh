@@ -11,14 +11,13 @@ Unmarked shells use the legacy rules above. For Paseo agents, pushes and draft c
 require a lead role and a clean review of the resolved checkout's HEAD just before
 the command runs. The record is unsigned: a lead can write a false one.
 Detection uses command text only. It does not see commands hidden in bash -c or sh -c,
-aliases, full paths to git or unsupported global options such as --git-dir. Quoted
-strings and heredoc bodies are ignored when looking for commands.
+aliases or full paths to git. The agent scanner handles simple shell segments
+and asks when it detects unsupported syntax or cannot classify the input. It
+does not evaluate expansions or fully parse Bash substitutions.
 """
 import json, os, re, shlex, subprocess, sys
 
-data = json.load(sys.stdin)
-cmd = (data.get("tool_input") or {}).get("command") or ""
-cwd = data.get("cwd") or os.getcwd()
+agent = bool(os.environ.get("PASEO_AGENT_ID"))
 
 
 def ask(reason: str) -> None:
@@ -27,10 +26,6 @@ def ask(reason: str) -> None:
     sys.exit(0)
 
 
-# Drop heredoc bodies, then quoted strings (keep the quotes' place as a space).
-code = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\s*(\n|$)", "\n", cmd, flags=re.S)
-code = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", code)
-
 GIT = r"(?:^|[;&|(`\s])git(?:\s+-[cC]\s+\S+)*\s+"
 
 
@@ -38,6 +33,8 @@ def git(d, *args):
     try:
         return subprocess.run(["git", "-C", d, *args], capture_output=True, text=True, timeout=5).stdout.strip()
     except Exception:
+        if agent:
+            raise
         return ""
 
 
@@ -150,13 +147,43 @@ SHELL_WORD = r"""(?:[a-zA-Z0-9_./:=+,@%!-]|'[^']*'|"[^"$`\\!]*")+"""
 SINGLE_COMMAND = re.compile(rf"{SHELL_WORD}(?:[ \t]+{SHELL_WORD})*")
 
 
-def approved_agent_command(kind: str):
+# Only known flags can pass automatically. Consume option values before testing for draft.
+PR_VALUE_FLAGS = frozenset({
+    "-a", "--assignee", "--attach", "-B", "--base", "-b", "--body", "-F", "--body-file",
+    "-l", "--label", "-m", "--milestone", "-p", "--project", "--recover", "-r", "--reviewer",
+    "-T", "--template", "-t", "--title",
+})
+PR_SWITCHES = frozenset({
+    "--dry-run", "-e", "--editor", "-f", "--fill", "--fill-first", "--fill-verbose",
+    "--no-maintainer-edit",
+})
+
+
+def draft_flag_error(args):
+    has_draft = False
+    remaining = iter(args)
+    for arg in remaining:
+        if arg in ("--draft", "-d"):
+            has_draft = True
+        elif arg in PR_SWITCHES:
+            continue
+        else:
+            flag, equals, _ = arg.partition("=")
+            if flag not in PR_VALUE_FLAGS:
+                return f"Draft creation needs approval for argument {arg!r}."
+            if not equals and next(remaining, None) is None:
+                return f"Draft creation requires a value for {flag}."
+    if not has_draft:
+        return "Use gh pr create with a standalone --draft or -d flag."
+    return None
+
+
+def approved_agent_command(kind: str, argv: list[str]):
     role = os.environ.get("PASEO_FLOW_ROLE")
     if role != "lead":
         return f"{kind} requires the lead role (current role: {role or 'unset'})."
     if not SINGLE_COMMAND.fullmatch(cmd.strip()):
         return f"Run {kind} as a single command with literal arguments."
-    argv = shlex.split(cmd)
     d = cwd
     if kind == "git push":
         if argv[:2] == ["git", "-C"] and len(argv) >= 5:
@@ -170,10 +197,11 @@ def approved_agent_command(kind: str):
         if len(args) != 2 or args[0] != "origin":
             return "Specify origin and the current branch explicitly."
     else:
-        if argv[:3] != ["gh", "pr", "create"] or "--draft" not in argv[3:]:
-            return "Use gh pr create --draft as its own command."
-        if any(arg.startswith(("--web", "--head", "-w", "-H", "--draft=")) for arg in argv[3:]):
-            return "Draft creation requires --draft and cannot use --web or --head."
+        if argv[:3] != ["gh", "pr", "create"]:
+            return "Use gh pr create --draft as its own command without global options."
+        reason = draft_flag_error(argv[3:])
+        if reason:
+            return reason
     branch = git(d, "symbolic-ref", "--short", "HEAD")
     if not branch or branch in ("main", "master"):
         return f"{kind} from {branch or 'an unknown branch'} needs the user's approval."
@@ -182,47 +210,246 @@ def approved_agent_command(kind: str):
     return review_clean(d)
 
 
-nohd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\s*(\n|$)", "\n", cmd, flags=re.S)
-agent = bool(os.environ.get("PASEO_AGENT_ID"))
-# Preserve a token at quoted argument positions so git -C "path with spaces" is detected.
-def command_code(segment: str) -> str:
-    return re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"",
-                  " QUOTED " if agent else " ", segment)
+HEREDOC = re.compile(r"""<<(-?)[ \t]*(['"]?)(\w+)\2(?=[\s;&|()]|$)""")
 
 
-for seg in re.split(r"&&|\|\||;|\||\n", nohd):
-    bare = command_code(seg)
-    if re.search(GIT + r"push(\s|$)", " " + bare):
-        reason = approved_agent_command("git push") if agent else approved_push(seg.strip())
-        if reason:
-            ask(reason)
-if re.search(r"(?:^|[;&|(`\s])gh\s+pr\s+merge(\s|$)", code):
-    ask("gh pr merge lands on main: needs the user's approval.")
-for seg in re.split(r"&&|\|\||;|\||\n", nohd):
-    bare = command_code(seg)
-    if re.search(r"(?:^|[(`\s])gh\s+pr\s+create(\s|$)", " " + bare):
-        reason = approved_agent_command("gh pr create") if agent else approved_draft_pr(seg.strip())
-        if reason:
-            ask(reason)
+MAX_SHELL_NESTING = 64
+TOOL_WORD = re.compile(r"\b(?:git|gh)\b")
+ANSI_C_WORD = re.compile(r"\$'((?:\\[\s\S]|[^'\\])*)'")
+SIMPLE_PARAMETER = re.compile(r"""\$\{([^{}()<>\\$'"\x60]*)\}""")
 
-if re.search(GIT + r"(commit|merge|cherry-pick|revert|rebase|am)(\s|$)", code):
-    if re.search(GIT + r"(switch|checkout)\s+(-\S+\s+)*(main|master)(\s|;|&|$)", code):
-        ask("switching to main/master and committing needs the user's approval.")
-    # Repo dir: git -C <dir>, else the last `cd <dir>`, else the session cwd; resolve VAR=... assignments.
-    assigns = dict(re.findall(r"(?:^|[;&\s])([A-Za-z_]\w*)=([^\s;&|]+)", cmd))
-    m = re.findall(r"git\s+-C\s+([^\s;&|]+)", code) or re.findall(r"(?:^|[;&|\s])cd\s+([^\s;&|]+)", code)
-    d = m[-1] if m else cwd
-    d = re.sub(r"\$\{?(\w+)\}?", lambda v: assigns.get(v.group(1), os.environ.get(v.group(1), v.group(0))), d)
-    d = os.path.expanduser(d.strip("'\""))
-    if not os.path.isabs(d):
-        d = os.path.join(cwd, d)
-    try:
-        branch = subprocess.run(["git", "-C", d, "symbolic-ref", "--short", "HEAD"],
-                                capture_output=True, text=True, timeout=5).stdout.strip()
-    except Exception:
-        branch = ""
-    if branch in ("main", "master"):
-        ask(f"git commit/merge on {branch} needs the user's approval (use a branch instead).")
-    if not branch and "$" in d:
-        ask(f"git commit: could not tell the branch in {d}; confirm it is not main.")
-sys.exit(0)
+
+def agent_segments(command: str):
+    """Split commands while keeping quoted words and visiting substitutions."""
+    segments = []
+    pos = 0
+    # Look across segments for a tool word, but keep line boundaries intact.
+    has_tool_word = TOOL_WORD.search(command) or TOOL_WORD.search(
+        re.sub(r"""['"\\]""", "", command)
+    )
+
+    def scan(end="", depth=0, in_backticks=False):
+        nonlocal pos
+        if depth >= MAX_SHELL_NESTING:
+            raise ValueError("shell nesting limit reached")
+        in_backticks = in_backticks or end == "`"
+        segment = []
+        heredocs = []
+        quote = ""
+        word_start = True
+        while pos < len(command):
+            char = command[pos]
+            if not quote and command.startswith("$'", pos):
+                ansi_word = ANSI_C_WORD.match(command, pos)
+                if has_tool_word or ansi_word is None or re.search(r"\\[xuU0-7]", ansi_word[1]):
+                    raise ValueError("unmodelled ANSI-C quoting")
+                # Keep the word together for shlex without interpreting escape sequences.
+                segment.append(shlex.quote(ansi_word[1]))
+                pos = ansi_word.end()
+                word_start = False
+                continue
+            if quote != "'" and command.startswith("${", pos):
+                parameter = SIMPLE_PARAMETER.match(command, pos)
+                if parameter:
+                    if has_tool_word and "#" in parameter[1]:
+                        raise ValueError("hash inside parameter expansion")
+                    segment.append("__parameter__")
+                    pos = parameter.end()
+                    word_start = False
+                    continue
+                # A nested or quoted expansion has no reliable closing brace here.
+                if has_tool_word and "#" in command[pos + 2:command.rfind("}")]:
+                    raise ValueError("hash in complex parameter expansion")
+            if not quote and char == end:
+                pos += 1
+                break
+            if in_backticks and command.startswith("\\\x60", pos):
+                raise ValueError("escaped backtick in command substitution")
+            if char == "\\" and quote != "'":
+                pair = command[pos:pos + 2]
+                if pair != "\\\n":
+                    segment.append(pair)
+                    word_start = False
+                pos += len(pair)
+                continue
+            if not quote and char == "#" and word_start:
+                newline = command.find("\n", pos)
+                pos = len(command) if newline == -1 else newline
+                continue
+            if quote != "'" and (char == "\x60" or command.startswith("$(", pos)):
+                pos += 1 if char == "\x60" else 2
+                scan("\x60" if char == "\x60" else ")", depth + 1, in_backticks)
+                segment.append("__substitution__")
+                word_start = False
+                continue
+            if char == quote:
+                quote = ""
+            elif not quote and char in "'\"":
+                quote = char
+            elif not quote and char == "(":
+                segments.append("".join(segment))
+                segment.clear()
+                pos += 1
+                scan(")", depth + 1, in_backticks)
+                word_start = True
+                continue
+            elif not quote and command.startswith("<<", pos) and not command.startswith("<<<", pos):
+                match = HEREDOC.match(command, pos)
+                if match is None:
+                    raise ValueError("unsupported heredoc delimiter")
+                heredocs.append((match[3], bool(match[1]), bool(match[2])))
+                segment.append(match[0])
+                pos = match.end()
+                word_start = False
+                continue
+            elif not quote and command.startswith("<<<", pos):
+                segment.append("<<<")
+                pos += 3
+                word_start = True
+                continue
+            elif not quote and char in ";&|)\n":
+                segments.append("".join(segment))
+                segment.clear()
+                pos += 1
+                word_start = True
+                if char == "\n":
+                    for delimiter, strip_tabs, quoted in heredocs:
+                        while pos < len(command):
+                            line_end = command.find("\n", pos)
+                            if line_end == -1:
+                                line_end = len(command)
+                            line = command[pos:line_end]
+                            pos = min(line_end + 1, len(command))
+                            if (line.lstrip("\t") if strip_tabs else line) == delimiter:
+                                break
+                            if has_tool_word and not quoted and ("$(" in line or "`" in line):
+                                raise ValueError("substitution in unquoted heredoc")
+                        else:
+                            raise ValueError("unterminated heredoc")
+                    heredocs.clear()
+                continue
+            segment.append(char)
+            word_start = not quote and char in " \t<>"
+            pos += 1
+        else:
+            if end or quote or heredocs:
+                raise ValueError("unterminated shell syntax")
+        segments.append("".join(segment))
+
+    scan()
+    return segments
+
+
+GIT_GLOBAL_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env",
+                     "--super-prefix", "--attr-source", "--exec-path"}
+GIT_GLOBAL_SWITCHES = {"-p", "-P", "--paginate", "--no-pager", "--no-replace-objects",
+                       "--no-lazy-fetch", "--no-optional-locks", "--no-advice", "--bare",
+                       "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs",
+                       "--icase-pathspecs", "--version", "-v", "--help", "-h",
+                       "--html-path", "--man-path", "--info-path"}
+GH_GLOBAL_VALUES = {"-R", "--repo"}
+GH_GLOBAL_SWITCHES = {"--help", "-h", "--version", "-v"}
+
+
+def subcommand(argv, start, value_flags, switches, *guarded_words):
+    while start < len(argv):
+        arg = argv[start]
+        flag, equals, _ = arg.partition("=")
+        if not arg.startswith("-"):
+            return start
+        if flag in value_flags:
+            start += 1 if equals else 2
+            if start > len(argv):
+                raise ValueError("option is missing its value")
+        elif arg in switches:
+            start += 1
+        else:
+            later = iter(argv[start + 1:])
+            if all(word in later for word in guarded_words):
+                raise ValueError("unknown global option before guarded command")
+            return len(argv)
+    return start
+
+
+def guarded_commands(argv):
+    for index, tool in enumerate(argv):
+        if tool == "git":
+            command = subcommand(argv, index + 1, GIT_GLOBAL_VALUES, GIT_GLOBAL_SWITCHES, "push")
+            if argv[command:command + 1] == ["push"]:
+                yield "git push"
+        if tool == "gh":
+            group = subcommand(argv, index + 1, GH_GLOBAL_VALUES, GH_GLOBAL_SWITCHES, "pr", "create")
+            if argv[group:group + 1] == ["pr"]:
+                command = subcommand(argv, group + 1, GH_GLOBAL_VALUES, GH_GLOBAL_SWITCHES, "create")
+                if argv[command:command + 1] == ["create"]:
+                    yield "gh pr create"
+
+
+def run_hook():
+    global cmd, cwd
+    data = json.load(sys.stdin)
+    cmd = (data.get("tool_input") or {}).get("command") or ""
+    cwd = data.get("cwd") or os.getcwd()
+
+    # Drop heredoc bodies, then quoted strings (keep the quotes' place as a space).
+    code = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\s*(\n|$)", "\n", cmd, flags=re.S)
+    code = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", code)
+
+    nohd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\s*(\n|$)", "\n", cmd, flags=re.S)
+    if agent:
+        for seg in agent_segments(cmd):
+            lexer = shlex.shlex(seg, posix=True, punctuation_chars="<>")
+            lexer.whitespace_split = True
+            lexer.commenters = ""
+            argv = list(lexer)
+            for kind in guarded_commands(argv):
+                reason = approved_agent_command(kind, argv)
+                if reason:
+                    ask(reason)
+    else:
+        for seg in re.split(r"&&|\|\||;|\||\n", nohd):
+            bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", seg)
+            if re.search(GIT + r"push(\s|$)", " " + bare):
+                reason = approved_push(seg.strip())
+                if reason:
+                    ask(reason)
+    if re.search(r"(?:^|[;&|(`\s])gh\s+pr\s+merge(\s|$)", code):
+        ask("gh pr merge lands on main: needs the user's approval.")
+    if not agent:
+        for seg in re.split(r"&&|\|\||;|\||\n", nohd):
+            bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", seg)
+            if re.search(r"(?:^|[(`\s])gh\s+pr\s+create(\s|$)", " " + bare):
+                reason = approved_draft_pr(seg.strip())
+                if reason:
+                    ask(reason)
+
+    if re.search(GIT + r"(commit|merge|cherry-pick|revert|rebase|am)(\s|$)", code):
+        if re.search(GIT + r"(switch|checkout)\s+(-\S+\s+)*(main|master)(\s|;|&|$)", code):
+            ask("switching to main/master and committing needs the user's approval.")
+        # Repo dir: git -C <dir>, else the last `cd <dir>`, else the session cwd; resolve VAR=... assignments.
+        assigns = dict(re.findall(r"(?:^|[;&\s])([A-Za-z_]\w*)=([^\s;&|]+)", cmd))
+        m = re.findall(r"git\s+-C\s+([^\s;&|]+)", code) or re.findall(r"(?:^|[;&|\s])cd\s+([^\s;&|]+)", code)
+        d = m[-1] if m else cwd
+        d = re.sub(r"\$\{?(\w+)\}?", lambda v: assigns.get(v.group(1), os.environ.get(v.group(1), v.group(0))), d)
+        d = os.path.expanduser(d.strip("'\""))
+        if not os.path.isabs(d):
+            d = os.path.join(cwd, d)
+        try:
+            branch = subprocess.run(["git", "-C", d, "symbolic-ref", "--short", "HEAD"],
+                                    capture_output=True, text=True, timeout=5).stdout.strip()
+        except Exception:
+            if agent:
+                raise
+            branch = ""
+        if branch in ("main", "master"):
+            ask(f"git commit/merge on {branch} needs the user's approval (use a branch instead).")
+        if not branch and "$" in d:
+            ask(f"git commit: could not tell the branch in {d}; confirm it is not main.")
+
+
+try:
+    run_hook()
+except Exception:
+    if not agent:
+        raise
+    ask("Could not classify the shell command. Run it with literal arguments.")

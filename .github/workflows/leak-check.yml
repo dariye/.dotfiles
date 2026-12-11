@@ -1,5 +1,9 @@
 name: leak-check
 on: [push, pull_request]
+# gitleaks-action lists a PR's commits through the API; without pull-requests: read it gets 403 and fails.
+permissions:
+  contents: read
+  pull-requests: read
 jobs:
   leak-check:
     runs-on: ubuntu-latest
@@ -14,3 +18,4 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'  # comments need write access; the token is read-only

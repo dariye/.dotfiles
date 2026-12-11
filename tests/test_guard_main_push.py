@@ -129,3 +129,174 @@ class GuardTest(unittest.TestCase):
                         "gh pr create --draft --head b", "true && gh pr create --draft"):
             with self.subTest(command=command):
                 self.check(command, asks=True)
+
+    def test_push_detection_keeps_escaped_and_partially_quoted_paths_together(self):
+        for command in (r'git -C /tmp/x/my\ repo push origin main',
+                        r'git -C "/tmp/x"/my\ repo push origin main',
+                        "git -C '/tmp/x'/x push origin main"):
+            for role in ("worker", "lead"):
+                with self.subTest(command=command, role=role):
+                    self.check(command, asks=True, role=role)
+
+    def test_quoted_mentions_do_not_trigger_push_check(self):
+        self.check('echo "git push origin b"', role="worker")
+        self.check('git commit -m "mention git push; keep notes"', role="worker")
+
+    def test_unparseable_agent_command_asks(self):
+        self.check("echo 'unfinished quote", asks=True)
+
+    def test_draft_flag_must_be_standalone_and_use_current_repo(self):
+        self.report.write_text(self.clean())
+        self.check("gh pr create -d --title Draft")
+        self.check("gh pr create --title Draft --draft")
+        for command in (
+            "gh pr create --draft -R owner/other",
+            "gh -R owner/other pr create --draft",
+            "gh pr create --draft --repo owner/other",
+            "gh pr create --draft --repo=owner/other",
+            "gh pr create --draft --draft=false",
+            "gh pr create --draft -d=false",
+            "gh pr create --draft -dw",
+            "gh pr create --draft -fH b",
+            "gh pr create --draft -fR owner/other",
+            "gh pr create --draft -fd",
+            "gh pr create --draft -w",
+            "gh pr create --draft -H b",
+            "gh pr create --title --draft",
+            "gh pr create -t -d",
+            "gh pr create -- --draft",
+            "true&gh pr create --draft",
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True)
+
+    def test_command_substitution_is_checked(self):
+        for command in (
+            "echo \x60git push origin main\x60",
+            "x=\x60git push origin main\x60",
+            'echo "$(git push origin main)"',
+            'echo "\x60git push origin main\x60"',
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_apostrophes_in_comments_do_not_hide_commands(self):
+        self.check("# Let's push the branch\ngit push origin main\n# that's it",
+                   asks=True, role="worker")
+
+    def test_continuation_is_joined_before_tokenizing(self):
+        for command in ("git \\\npush origin main", f"git -C {self.repo} \\\npush origin main"):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_only_real_subcommands_are_checked(self):
+        for command in (
+            "git stash push -u -m tag",
+            "git log --grep push",
+            "gh pr list --search create",
+            f'git --work-tree "{self.repo}" -c core.pager=cat log --grep push',
+        ):
+            with self.subTest(command=command):
+                self.check(command, role="worker")
+        for command in (
+            f'git --work-tree "{self.repo}" push origin main',
+            "git --git-dir=.git push origin main",
+            "git --unknown-option push origin main",
+            "gh --unknown-option pr create --draft",
+            "gh pr --unknown-option create --draft",
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_reviewed_simple_commands_and_read_only_mentions_still_pass(self):
+        self.report.write_text(self.clean())
+        self.check(f'git -C "{self.repo}" push origin b')
+        self.check(f'git -C "{self.repo}" push -u origin b')
+        self.check("gh pr create --draft --title Draft")
+        self.check('echo "git push"', role="worker")
+        self.check("grep push", role="worker")
+        self.check("git commit -F - <<EOF\ngit push origin main\nEOF", role="worker")
+
+    def test_deep_nesting_asks_without_crashing(self):
+        for depth in (65, 1200):
+            with self.subTest(depth=depth):
+                self.check("echo " + "$(" * depth + "git push origin main" + ")" * depth,
+                           asks=True, role="worker")
+
+    def test_malformed_agent_input_still_asks(self):
+        self.check(True, asks=True, role="worker")
+
+    def test_checks_every_git_and_gh_word(self):
+        for command in (
+            "env -u git git push origin main",
+            "exec -a git git push origin main",
+            "env -u gh gh pr create --title x",
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_ansi_c_quoting_asks(self):
+        self.check("echo $'\\''\ngit push origin main\necho '", asks=True, role="worker")
+
+    def test_escaped_nested_backticks_ask(self):
+        self.check("echo \x60echo \\\x60git push origin main\\\x60 \x60",
+                   asks=True, role="worker")
+
+    def test_parameter_expansion_with_hash_asks(self):
+        for command in (
+            "echo ${x:- #}; git push origin main",
+            "echo ${x/ #/y}; git push origin main",
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True, role="worker")
+
+    def test_substitutions_in_unquoted_heredocs_ask(self):
+        for substitution in ("$(git push origin main)", "\x60git push origin main\x60"):
+            with self.subTest(substitution=substitution):
+                self.check(f"cat <<EOF\n{substitution}\nEOF", asks=True, role="worker")
+                self.check(f"cat <<'EOF'\n{substitution}\nEOF", role="worker")
+
+    def test_search_terms_do_not_trigger_unknown_option_approval(self):
+        self.report.write_text(self.clean())
+        for role in ("build", "lead"):
+            for command in (
+                "rg git -n src",
+                "grep -rn git --include='*.md' .",
+                'rg -i "gh" -t md',
+                "git grep git -- '*.sh'",
+                "git log --grep gh --oneline",
+                "git --unknown-option status",
+                "gh --unknown-option pr list",
+                "gh pr --unknown-option list",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.check(command, role=role)
+
+    def test_ordinary_shell_syntax_does_not_trigger_approval(self):
+        self.report.write_text(self.clean())
+        for role in ("build", "lead"):
+            for command in (
+                'echo "${HOME}"; ls  # list files',
+                'git status; echo "${HOME}"; ls  # list files',
+                'echo "${#arr[@]}" "${f##*/}"',
+                "IFS=$'\\n' read -r line < f",
+                "printf $'a\\n'",
+                "grep -n '^# ' f",
+                "cat > notes.md <<EOF\nToday is $(date)\nEOF",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.check(command, role=role)
+
+    def test_process_substitution_in_parameter_default_asks(self):
+        for role in ("build", "lead"):
+            with self.subTest(role=role):
+                self.check('echo ${x:-<(git push origin main)}', asks=True, role=role)
+
+    def test_ansi_c_numeric_escapes_ask_but_control_escapes_pass(self):
+        for role in ("build", "lead"):
+            for escape in (r"\x67", r"\u0067", rf"\U{0x67:08x}", r"\147"):
+                with self.subTest(role=role, escape=escape):
+                    self.check(f"$'{escape}'it push origin main", asks=True, role=role)
+            for command in (r"printf $'\n'", r"printf $'\t'", r"IFS=$'\n' read -r line < f"):
+                with self.subTest(role=role, command=command):
+                    self.check(command, role=role)
