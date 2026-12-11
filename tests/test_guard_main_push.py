@@ -201,8 +201,9 @@ class GuardTest(unittest.TestCase):
         for command in (
             f'git --work-tree "{self.repo}" push origin main',
             "git --git-dir=.git push origin main",
-            "git --unknown-option status",
-            "gh --unknown-option pr list",
+            "git --unknown-option push origin main",
+            "gh --unknown-option pr create --draft",
+            "gh pr --unknown-option create --draft",
         ):
             with self.subTest(command=command):
                 self.check(command, asks=True, role="worker")
@@ -254,3 +255,34 @@ class GuardTest(unittest.TestCase):
             with self.subTest(substitution=substitution):
                 self.check(f"cat <<EOF\n{substitution}\nEOF", asks=True, role="worker")
                 self.check(f"cat <<'EOF'\n{substitution}\nEOF", role="worker")
+
+    def test_search_terms_do_not_trigger_unknown_option_approval(self):
+        self.report.write_text(self.clean())
+        for role in ("build", "lead"):
+            for command in (
+                "rg git -n src",
+                "grep -rn git --include='*.md' .",
+                'rg -i "gh" -t md',
+                "git grep git -- '*.sh'",
+                "git log --grep gh --oneline",
+                "git --unknown-option status",
+                "gh --unknown-option pr list",
+                "gh pr --unknown-option list",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.check(command, role=role)
+
+    def test_ordinary_shell_syntax_does_not_trigger_approval(self):
+        self.report.write_text(self.clean())
+        for role in ("build", "lead"):
+            for command in (
+                'echo "${HOME}"; ls  # list files',
+                'git status; echo "${HOME}"; ls  # list files',
+                'echo "${#arr[@]}" "${f##*/}"',
+                "IFS=$'\\n' read -r line < f",
+                "printf $'a\\n'",
+                "grep -n '^# ' f",
+                "cat > notes.md <<EOF\nToday is $(date)\nEOF",
+            ):
+                with self.subTest(role=role, command=command):
+                    self.check(command, role=role)

@@ -214,12 +214,19 @@ HEREDOC = re.compile(r"""<<(-?)[ \t]*(['"]?)(\w+)\2(?=[\s;&|()]|$)""")
 
 
 MAX_SHELL_NESTING = 64
+TOOL_WORD = re.compile(r"\b(?:git|gh)\b")
+ANSI_C_WORD = re.compile(r"\$'((?:\\[\s\S]|[^'\\])*)'")
+SIMPLE_PARAMETER = re.compile(r"""\$\{([^{}\\$'"\x60]*)\}""")
 
 
 def agent_segments(command: str):
     """Split commands while keeping quoted words and visiting substitutions."""
     segments = []
     pos = 0
+    # Look across segments for a tool word, but keep line boundaries intact.
+    has_tool_word = TOOL_WORD.search(command) or TOOL_WORD.search(
+        re.sub(r"""['"\\]""", "", command)
+    )
 
     def scan(end="", depth=0, in_backticks=False):
         nonlocal pos
@@ -233,10 +240,26 @@ def agent_segments(command: str):
         while pos < len(command):
             char = command[pos]
             if not quote and command.startswith("$'", pos):
-                raise ValueError("ANSI-C quoting is unsupported")
-            # Without parsing nested parameter expansions, a later hash is ambiguous.
-            if quote != "'" and command.startswith("${", pos) and "#" in command[pos + 2:]:
-                raise ValueError("hash after parameter expansion")
+                ansi_word = ANSI_C_WORD.match(command, pos)
+                if has_tool_word or ansi_word is None:
+                    raise ValueError("unmodelled ANSI-C quoting")
+                # Keep the word together for shlex without interpreting escape sequences.
+                segment.append(shlex.quote(ansi_word[1]))
+                pos = ansi_word.end()
+                word_start = False
+                continue
+            if quote != "'" and command.startswith("${", pos):
+                parameter = SIMPLE_PARAMETER.match(command, pos)
+                if parameter:
+                    if has_tool_word and "#" in parameter[1]:
+                        raise ValueError("hash inside parameter expansion")
+                    segment.append("__parameter__")
+                    pos = parameter.end()
+                    word_start = False
+                    continue
+                # A nested or quoted expansion has no reliable closing brace here.
+                if has_tool_word and "#" in command[pos + 2:command.rfind("}")]:
+                    raise ValueError("hash in complex parameter expansion")
             if not quote and char == end:
                 pos += 1
                 break
@@ -299,7 +322,7 @@ def agent_segments(command: str):
                             pos = min(line_end + 1, len(command))
                             if (line.lstrip("\t") if strip_tabs else line) == delimiter:
                                 break
-                            if not quoted and ("$(" in line or "`" in line):
+                            if has_tool_word and not quoted and ("$(" in line or "`" in line):
                                 raise ValueError("substitution in unquoted heredoc")
                         else:
                             raise ValueError("unterminated heredoc")
@@ -328,7 +351,7 @@ GH_GLOBAL_VALUES = {"-R", "--repo"}
 GH_GLOBAL_SWITCHES = {"--help", "-h", "--version", "-v"}
 
 
-def subcommand(argv, start, value_flags, switches):
+def subcommand(argv, start, value_flags, switches, *guarded_words):
     while start < len(argv):
         arg = argv[start]
         flag, equals, _ = arg.partition("=")
@@ -341,20 +364,23 @@ def subcommand(argv, start, value_flags, switches):
         elif arg in switches:
             start += 1
         else:
-            raise ValueError("unknown global option")
+            later = iter(argv[start + 1:])
+            if all(word in later for word in guarded_words):
+                raise ValueError("unknown global option before guarded command")
+            return len(argv)
     return start
 
 
 def guarded_commands(argv):
     for index, tool in enumerate(argv):
         if tool == "git":
-            command = subcommand(argv, index + 1, GIT_GLOBAL_VALUES, GIT_GLOBAL_SWITCHES)
+            command = subcommand(argv, index + 1, GIT_GLOBAL_VALUES, GIT_GLOBAL_SWITCHES, "push")
             if argv[command:command + 1] == ["push"]:
                 yield "git push"
         if tool == "gh":
-            group = subcommand(argv, index + 1, GH_GLOBAL_VALUES, GH_GLOBAL_SWITCHES)
+            group = subcommand(argv, index + 1, GH_GLOBAL_VALUES, GH_GLOBAL_SWITCHES, "pr", "create")
             if argv[group:group + 1] == ["pr"]:
-                command = subcommand(argv, group + 1, GH_GLOBAL_VALUES, GH_GLOBAL_SWITCHES)
+                command = subcommand(argv, group + 1, GH_GLOBAL_VALUES, GH_GLOBAL_SWITCHES, "create")
                 if argv[command:command + 1] == ["create"]:
                     yield "gh pr create"
 
