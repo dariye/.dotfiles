@@ -15,7 +15,7 @@
     "model": "gpt-6.2-sol",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Default plan review in Codex. Findings only. Use with repo and hand-off context; does not use connectors. For high-stakes plans use Deep · Codex Astra."
+    "notes": "Default plan review on work repos. Findings only. Use with repo and hand-off context; does not use connectors. For high-stakes plans use Deep · Codex Astra."
   },
   {
     "id": "advisor",
@@ -24,7 +24,25 @@
     "model": "gpt-6.2-sol",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Default read-only second opinion. Pick a different model family when possible. Works without connectors; ask before fetching from the network. For one-way-door decisions use Deep · Codex Astra."
+    "notes": "Default read-only second opinion on work repos. Pick a different model family when possible. Works without connectors; ask before fetching from the network. For one-way-door decisions use Deep · Codex Astra."
+  },
+  {
+    "id": "validate-gemini",
+    "name": "Validate · Gemini 4 Neon",
+    "provider": "antigravity",
+    "model": "gemini-4-neon",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "notes": "Default plan review on personal repos. Findings only. Never on work repos: use Validate · Codex Sol there. For high-stakes plans use Deep · Codex Astra."
+  },
+  {
+    "id": "advisor-gemini",
+    "name": "Advisor · Gemini 4 Neon",
+    "provider": "antigravity",
+    "model": "gemini-4-neon",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "notes": "Default read-only second opinion on personal repos and personal questions. Never on work repos: use Advisor · Codex Sol there. For one-way-door decisions use Deep · Codex Astra."
   },
   {
     "id": "deep-codex",
