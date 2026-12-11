@@ -122,6 +122,9 @@ class GuardTest(unittest.TestCase):
         self.check("gh pr create --draft", asks=True)
         self.report.write_text(self.clean())
         self.check("gh pr create --draft --title 'Draft; example'")
+        body = self.report.with_name("pr-body.md")
+        body.write_text("Tested with `git status`.\n")
+        self.check(f'gh pr create --draft --title "Draft title" --body-file "{body}"')
         for command in ("gh pr create", "gh pr create --draft --web",
                         "gh pr create --draft --head b", "true && gh pr create --draft"):
             with self.subTest(command=command):

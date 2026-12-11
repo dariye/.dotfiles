@@ -114,15 +114,19 @@ WRAPPER
     echo "- pre-push hook at $slot: ok"
     return 0
   fi
-  if ! git config --get core.hooksPath >/dev/null && [ ! -e "$slot" ] && [ ! -L "$slot" ]; then
+  if git config --get core.hooksPath >/dev/null; then
+    echo "! core.hooksPath is set: agent guard not installed at $slot"
+  elif [ ! -e "$slot" ] && [ ! -L "$slot" ]; then
     mkdir -p "$(dirname "$slot")" || return 1
     if (set -o noclobber; printf '%s\n' "$wrapper" > "$slot"); then
       chmod +x "$slot" || return 1
       echo "+ installed agent pre-push hook at $slot"
       return 0
     fi
+    echo "! could not install agent pre-push hook at $slot"
+  else
+    echo "! pre-push hook exists at $slot: agent pushes are NOT guarded here"
   fi
-  echo "! pre-push hook exists at $slot: agent pushes are NOT guarded here"
   echo "  See paseo/README.md (Existing pre-push hooks) to add the guard by hand."
 }
 install_pre_push || exit 1

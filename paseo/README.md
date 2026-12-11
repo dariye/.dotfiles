@@ -8,10 +8,10 @@ Config for [Paseo](https://paseo.sh) coding agents: two local plugins, three scr
 | `local-plugins/env-router/` | Puts worktrees under their identity root (work or personal) and injects an allowlist of mise variables into each agent. |
 | `bin/worktree-setup` | Wraps a worktree setup command and writes `.paseo-setup.log` (`status: running / ok / FAILED`). |
 | `bin/project-init` | Prepares a repo for Paseo worktrees: a local `paseo.json`, exclude lines, a Git pre-push wrapper, `.worktreeinclude` candidates and an optional `--probe`. |
-| `bin/agent-pre-push` | Lets only Paseo leads push and blocks updates and deletions of main and master. |
+| `bin/agent-pre-push` | Checks the Paseo role and protects main and master against accidental agent pushes. |
 | `profiles.json` | The agent profiles (`daemon.agentProfiles`). Not linked. |
 
-The research subagents live in `claude/agents/` and link into `~/.claude/agents/`. Leads use the Sonnet `scout` and Haiku `web-scout` for research.
+The research subagents live in `claude/agents/` and link into `~/.claude/agents/`. Leads use the Sonnet `scout` and Haiku `web-scout` for research. The [Claude push guard](../claude/hooks/guard-main-push.sh) checks reviews for automatic pushes and draft PRs. The [hook bypass guard](../claude/hooks/no-git-hook-bypass.sh) denies requests to skip hooks.
 
 ## Stage labels and review
 
@@ -28,7 +28,9 @@ The Claude hook checks the last round just before a lead runs `git -C <worktree>
 
 ## Existing pre-push hooks
 
-`project-init` installs the wrapper only in a vacant Git hook slot with `core.hooksPath` unset. If it reports that agent pushes are unguarded, an existing shell hook can call the helper with this line while Git's full ref list is still available on stdin:
+The native hook guards cooperating agents against mistakes. Deliberate bypass is outside its protection.
+
+`project-init` installs the wrapper only in a vacant Git hook slot with `core.hooksPath` unset. If it leaves the slot alone, an existing shell hook can call the helper with this line while Git's full ref list is still available on stdin:
 
 ```sh
 [ -z "${PASEO_AGENT_ID:-}" ] || { "$HOME/.paseo/bin/agent-pre-push" "$@" || exit 1; }

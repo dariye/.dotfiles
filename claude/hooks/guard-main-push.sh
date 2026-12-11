@@ -10,7 +10,9 @@ Everything else passes, so allow-all / bypass modes are not interrupted.
 Unmarked shells use the legacy rules above. For Paseo agents, pushes and draft creation
 require a lead role and a clean review of the resolved checkout's HEAD just before
 the command runs. The record is unsigned: a lead can write a false one.
-Quoted strings and heredoc bodies are ignored when looking for commands.
+Detection uses command text only. It does not see commands hidden in bash -c or sh -c,
+aliases, full paths to git or unsupported global options such as --git-dir. Quoted
+strings and heredoc bodies are ignored when looking for commands.
 """
 import json, os, re, shlex, subprocess, sys
 

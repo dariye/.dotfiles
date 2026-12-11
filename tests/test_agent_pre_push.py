@@ -93,7 +93,7 @@ class PrePushTest(unittest.TestCase):
 
     def test_leaves_configured_hook_path_alone(self):
         self.git("config", "core.hooksPath", "custom-hooks")
-        self.assertIn("agent pushes are NOT guarded here", self.install())
+        self.assertIn("core.hooksPath is set: agent guard not installed", self.install())
         self.assertFalse((self.repo / "custom-hooks/pre-push").exists())
         self.assertFalse(self.hook.exists())
 
