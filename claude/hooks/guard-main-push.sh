@@ -216,7 +216,7 @@ HEREDOC = re.compile(r"""<<(-?)[ \t]*(['"]?)(\w+)\2(?=[\s;&|()]|$)""")
 MAX_SHELL_NESTING = 64
 TOOL_WORD = re.compile(r"\b(?:git|gh)\b")
 ANSI_C_WORD = re.compile(r"\$'((?:\\[\s\S]|[^'\\])*)'")
-SIMPLE_PARAMETER = re.compile(r"""\$\{([^{}\\$'"\x60]*)\}""")
+SIMPLE_PARAMETER = re.compile(r"""\$\{([^{}()<>\\$'"\x60]*)\}""")
 
 
 def agent_segments(command: str):
@@ -241,7 +241,7 @@ def agent_segments(command: str):
             char = command[pos]
             if not quote and command.startswith("$'", pos):
                 ansi_word = ANSI_C_WORD.match(command, pos)
-                if has_tool_word or ansi_word is None:
+                if has_tool_word or ansi_word is None or re.search(r"\\[xuU0-7]", ansi_word[1]):
                     raise ValueError("unmodelled ANSI-C quoting")
                 # Keep the word together for shlex without interpreting escape sequences.
                 segment.append(shlex.quote(ansi_word[1]))

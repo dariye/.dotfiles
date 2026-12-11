@@ -286,3 +286,17 @@ class GuardTest(unittest.TestCase):
             ):
                 with self.subTest(role=role, command=command):
                     self.check(command, role=role)
+
+    def test_process_substitution_in_parameter_default_asks(self):
+        for role in ("build", "lead"):
+            with self.subTest(role=role):
+                self.check('echo ${x:-<(git push origin main)}', asks=True, role=role)
+
+    def test_ansi_c_numeric_escapes_ask_but_control_escapes_pass(self):
+        for role in ("build", "lead"):
+            for escape in (r"\x67", r"\u0067", rf"\U{0x67:08x}", r"\147"):
+                with self.subTest(role=role, escape=escape):
+                    self.check(f"$'{escape}'it push origin main", asks=True, role=role)
+            for command in (r"printf $'\n'", r"printf $'\t'", r"IFS=$'\n' read -r line < f"):
+                with self.subTest(role=role, command=command):
+                    self.check(command, role=role)
