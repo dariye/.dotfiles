@@ -129,3 +129,43 @@ class GuardTest(unittest.TestCase):
                         "gh pr create --draft --head b", "true && gh pr create --draft"):
             with self.subTest(command=command):
                 self.check(command, asks=True)
+
+    def test_push_detection_keeps_escaped_and_partially_quoted_paths_together(self):
+        for command in (r'git -C /tmp/x/my\ repo push origin main',
+                        r'git -C "/tmp/x"/my\ repo push origin main',
+                        "git -C '/tmp/x'/x push origin main"):
+            for role in ("worker", "lead"):
+                with self.subTest(command=command, role=role):
+                    self.check(command, asks=True, role=role)
+
+    def test_quoted_mentions_do_not_trigger_push_check(self):
+        self.check('echo "git push origin b"', role="worker")
+        self.check('git commit -m "mention git push; keep notes"', role="worker")
+
+    def test_unparseable_agent_command_asks(self):
+        self.check("echo 'unfinished quote", asks=True)
+
+    def test_draft_flag_must_be_standalone_and_use_current_repo(self):
+        self.report.write_text(self.clean())
+        self.check("gh pr create -d --title Draft")
+        self.check("gh pr create --title Draft --draft")
+        for command in (
+            "gh pr create --draft -R owner/other",
+            "gh -R owner/other pr create --draft",
+            "gh pr create --draft --repo owner/other",
+            "gh pr create --draft --repo=owner/other",
+            "gh pr create --draft --draft=false",
+            "gh pr create --draft -d=false",
+            "gh pr create --draft -dw",
+            "gh pr create --draft -fH b",
+            "gh pr create --draft -fR owner/other",
+            "gh pr create --draft -fd",
+            "gh pr create --draft -w",
+            "gh pr create --draft -H b",
+            "gh pr create --title --draft",
+            "gh pr create -t -d",
+            "gh pr create -- --draft",
+            "true&gh pr create --draft",
+        ):
+            with self.subTest(command=command):
+                self.check(command, asks=True)

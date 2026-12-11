@@ -11,8 +11,8 @@ Unmarked shells use the legacy rules above. For Paseo agents, pushes and draft c
 require a lead role and a clean review of the resolved checkout's HEAD just before
 the command runs. The record is unsigned: a lead can write a false one.
 Detection uses command text only. It does not see commands hidden in bash -c or sh -c,
-aliases, full paths to git or unsupported global options such as --git-dir. Quoted
-strings and heredoc bodies are ignored when looking for commands.
+aliases or full paths to git. For marked agents, detection tokenizes shell segments
+after removing heredoc bodies. It does not interpret shell expansions.
 """
 import json, os, re, shlex, subprocess, sys
 
@@ -150,13 +150,43 @@ SHELL_WORD = r"""(?:[a-zA-Z0-9_./:=+,@%!-]|'[^']*'|"[^"$`\\!]*")+"""
 SINGLE_COMMAND = re.compile(rf"{SHELL_WORD}(?:[ \t]+{SHELL_WORD})*")
 
 
-def approved_agent_command(kind: str):
+# Only known flags can pass automatically. Consume option values before testing for draft.
+PR_VALUE_FLAGS = frozenset({
+    "-a", "--assignee", "--attach", "-B", "--base", "-b", "--body", "-F", "--body-file",
+    "-l", "--label", "-m", "--milestone", "-p", "--project", "--recover", "-r", "--reviewer",
+    "-T", "--template", "-t", "--title",
+})
+PR_SWITCHES = frozenset({
+    "--dry-run", "-e", "--editor", "-f", "--fill", "--fill-first", "--fill-verbose",
+    "--no-maintainer-edit",
+})
+
+
+def draft_flag_error(args):
+    has_draft = False
+    remaining = iter(args)
+    for arg in remaining:
+        if arg in ("--draft", "-d"):
+            has_draft = True
+        elif arg in PR_SWITCHES:
+            continue
+        else:
+            flag, equals, _ = arg.partition("=")
+            if flag not in PR_VALUE_FLAGS:
+                return f"Draft creation needs approval for argument {arg!r}."
+            if not equals and next(remaining, None) is None:
+                return f"Draft creation requires a value for {flag}."
+    if not has_draft:
+        return "Use gh pr create with a standalone --draft or -d flag."
+    return None
+
+
+def approved_agent_command(kind: str, argv: list[str]):
     role = os.environ.get("PASEO_FLOW_ROLE")
     if role != "lead":
         return f"{kind} requires the lead role (current role: {role or 'unset'})."
     if not SINGLE_COMMAND.fullmatch(cmd.strip()):
         return f"Run {kind} as a single command with literal arguments."
-    argv = shlex.split(cmd)
     d = cwd
     if kind == "git push":
         if argv[:2] == ["git", "-C"] and len(argv) >= 5:
@@ -170,10 +200,11 @@ def approved_agent_command(kind: str):
         if len(args) != 2 or args[0] != "origin":
             return "Specify origin and the current branch explicitly."
     else:
-        if argv[:3] != ["gh", "pr", "create"] or "--draft" not in argv[3:]:
-            return "Use gh pr create --draft as its own command."
-        if any(arg.startswith(("--web", "--head", "-w", "-H", "--draft=")) for arg in argv[3:]):
-            return "Draft creation requires --draft and cannot use --web or --head."
+        if argv[:3] != ["gh", "pr", "create"]:
+            return "Use gh pr create --draft as its own command without global options."
+        reason = draft_flag_error(argv[3:])
+        if reason:
+            return reason
     branch = git(d, "symbolic-ref", "--short", "HEAD")
     if not branch or branch in ("main", "master"):
         return f"{kind} from {branch or 'an unknown branch'} needs the user's approval."
@@ -182,28 +213,57 @@ def approved_agent_command(kind: str):
     return review_clean(d)
 
 
+def agent_segments(command: str):
+    # Mask quoted and escaped punctuation before finding segment boundaries.
+    protected = re.sub(r"""'[^']*'|"(?:\\.|[^"\\])*"|\\[\s\S]""",
+                       lambda match: " " * len(match[0]), command)
+    start = 0
+    for boundary in re.finditer(r"[;&|()\n]", protected):
+        yield command[start:boundary.start()]
+        start = boundary.end()
+    yield command[start:]
+
+
+def contains_in_order(argv, *words):
+    remaining = iter(argv)
+    return all(word in remaining for word in words)
+
+
 nohd = re.sub(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n.*?\n\s*\1\s*(\n|$)", "\n", cmd, flags=re.S)
 agent = bool(os.environ.get("PASEO_AGENT_ID"))
-# Preserve a token at quoted argument positions so git -C "path with spaces" is detected.
-def command_code(segment: str) -> str:
-    return re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"",
-                  " QUOTED " if agent else " ", segment)
-
-
-for seg in re.split(r"&&|\|\||;|\||\n", nohd):
-    bare = command_code(seg)
-    if re.search(GIT + r"push(\s|$)", " " + bare):
-        reason = approved_agent_command("git push") if agent else approved_push(seg.strip())
-        if reason:
-            ask(reason)
+if agent:
+    for seg in agent_segments(nohd):
+        lexer = shlex.shlex(seg, posix=True, punctuation_chars="<>")
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        try:
+            argv = list(lexer)
+        except ValueError:
+            ask("Could not parse the shell command. Run it with literal arguments.")
+        if contains_in_order(argv, "git", "push"):
+            reason = approved_agent_command("git push", argv)
+            if reason:
+                ask(reason)
+        if contains_in_order(argv, "gh", "pr", "create"):
+            reason = approved_agent_command("gh pr create", argv)
+            if reason:
+                ask(reason)
+else:
+    for seg in re.split(r"&&|\|\||;|\||\n", nohd):
+        bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", seg)
+        if re.search(GIT + r"push(\s|$)", " " + bare):
+            reason = approved_push(seg.strip())
+            if reason:
+                ask(reason)
 if re.search(r"(?:^|[;&|(`\s])gh\s+pr\s+merge(\s|$)", code):
     ask("gh pr merge lands on main: needs the user's approval.")
-for seg in re.split(r"&&|\|\||;|\||\n", nohd):
-    bare = command_code(seg)
-    if re.search(r"(?:^|[(`\s])gh\s+pr\s+create(\s|$)", " " + bare):
-        reason = approved_agent_command("gh pr create") if agent else approved_draft_pr(seg.strip())
-        if reason:
-            ask(reason)
+if not agent:
+    for seg in re.split(r"&&|\|\||;|\||\n", nohd):
+        bare = re.sub(r"'[^']*'|\"(?:\\.|[^\"\\])*\"", " ", seg)
+        if re.search(r"(?:^|[(`\s])gh\s+pr\s+create(\s|$)", " " + bare):
+            reason = approved_draft_pr(seg.strip())
+            if reason:
+                ask(reason)
 
 if re.search(GIT + r"(commit|merge|cherry-pick|revert|rebase|am)(\s|$)", code):
     if re.search(GIT + r"(switch|checkout)\s+(-\S+\s+)*(main|master)(\s|;|&|$)", code):
