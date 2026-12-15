@@ -108,13 +108,22 @@
     "notes": "Builder after the user's approval when the build needs connector context."
   },
   {
+    "id": "build-carbon",
+    "name": "Build · Gemini 4 Carbon",
+    "provider": "antigravity",
+    "model": "gemini-4-carbon",
+    "modeId": "full-access",
+    "thinkingOptionId": "medium",
+    "notes": "Builder for personal repos only, when Codex is rationed or the work needs no connectors. Required review is Review · Opus 5.5 (other family from Gemini). Never on work repos."
+  },
+  {
     "id": "review-opus",
     "name": "Review · Opus 5.5",
     "provider": "claude",
     "model": "claude-opus-5-5",
     "modeId": "acceptEdits",
     "thinkingOptionId": "high",
-    "notes": "Required review for Codex builds."
+    "notes": "Required review for Codex and Gemini builds."
   },
   {
     "id": "review-codex",
@@ -123,6 +132,15 @@
     "model": "gpt-6.2-sol",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Required review for Claude builds when repo and hand-off context suffice without connectors. For high-stakes diffs use Deep · Codex Astra."
+    "notes": "Required review for Claude builds when repo and hand-off context suffice without connectors. For high-stakes diffs use Deep · Codex Astra. Required review for Claude builds on work repos. On personal repos prefer Review · Gemini 4 Carbon unless the diff is high-stakes (then Deep · Codex Astra)."
+  },
+  {
+    "id": "review-carbon",
+    "name": "Review · Gemini 4 Carbon",
+    "provider": "antigravity",
+    "model": "gemini-4-carbon",
+    "modeId": "auto",
+    "thinkingOptionId": "high",
+    "notes": "Personal repos only; default review for Claude builds there (other family). Writes .handoff/review.md, never edits. Never on work repos. For high-stakes diffs use Deep · Codex Astra."
   }
 ]

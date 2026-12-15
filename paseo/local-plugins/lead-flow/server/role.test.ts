@@ -74,6 +74,17 @@ describe("flow rules", () => {
     expect(leadGuidance("x")).toContain("never drive or advise");
   });
 
+  test("lead asks for plan links and keeps tiers and the family rule", () => {
+    const lead = leadGuidance("x");
+    expect(lead).toContain("file://");
+    expect(lead).toContain("[plan.md](file:///abs/path/.handoff/plan.md)");
+    expect(lead).toContain("Tiers: think with the strongest model for the job");
+    expect(lead).toContain("Usage: list_profiles reports each provider's remaining usage.");
+    expect(lead).toContain(
+      "Review: use a fresh reviewer from the builder's other model family (Codex build -> Review · Opus; Claude build -> Review · Codex Sol). Family means the underlying model. Claude via Antigravity is still Claude.",
+    );
+  });
+
   test("worktree guidance explains sandboxed git", () => {
     expect(WORKTREE).toContain("outside the sandbox");
     expect(WORKTREE).toContain("as its own command");
