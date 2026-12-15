@@ -51,7 +51,12 @@ describe("managed worktree resolution", () => {
   });
 
   test("a path matching both work and personal has no root", () => {
-    expect(rootOf(join(roots.work, "r"), roots, { paths: { work: [], personal: [roots.work] } })).toBeUndefined();
+    const dir = join(roots.work, "r");
+    mkdirSync(dir, { recursive: true });
+    expect(rootOf(dir, roots)).toBe("work"); // control: the same existing directory, one identity
+    expect(rootOf(dir, roots, { paths: { work: [], personal: [] } })).toBe("work");
+    expect(rootOf(dir, roots, { paths: { work: [], personal: [roots.work] } })).toBeUndefined();
+    expect(rootOf(dir, roots, { paths: { work: [], personal: [dir] } })).toBeUndefined();
   });
 
   test("a nested cwd resolves through the top level", () => {
@@ -234,14 +239,17 @@ describe("canonical comparison and terminal conflicts", () => {
     const all = { work: roots.work, personal: "/" };
     mkdirSync(join(tmp, "elsewhere2"), { recursive: true });
     expect(rootOf(join(tmp, "elsewhere2"), all)).toBe("personal");
-    expect(rootOf(join(roots.work, "x"), all)).toBeUndefined();
+    const existingWork = join(roots.work, "x");
+    mkdirSync(existingWork, { recursive: true });
+    expect(rootOf(existingWork, { ...roots, personal: "/tmp-unmatched" })).toBe("work"); // control: only work covers it
+    expect(rootOf(existingWork, all)).toBeUndefined(); // "/" covers it too: conflict
     const file = join(tmp, "slash.json");
     writeFileSync(file, JSON.stringify({ workRoot: roots.work, personalRoot: roots.personal, personalPaths: ["/"] }));
     const local = loadLocal(file);
     expect(local.guidancePaths.personal).toEqual(["/"]);
     expect(local.error).toBeUndefined();
     expect(rootOf(join(tmp, "elsewhere2"), local.roots, { paths: local.guidancePaths })).toBe("personal");
-    expect(rootOf(join(roots.work, "x"), local.roots, { paths: local.guidancePaths })).toBeUndefined();
+    expect(rootOf(existingWork, local.roots, { paths: local.guidancePaths })).toBeUndefined();
   });
 });
 
@@ -276,8 +284,21 @@ describe("prompt for managed worktrees", () => {
 
   test("overlapping mappings give no rules, even for a valid personal source", () => {
     const { top } = fixture(join(roots.personal, "repo"));
-    expect(linesFor(join(tmp, "x", "r"), { work: [join(tmp, "x")], personal: [join(tmp, "x")] })).toEqual([]);
+    const dir = join(tmp, "x", "r");
+    mkdirSync(dir, { recursive: true });
+    expect(linesFor(dir, { work: [join(tmp, "x")], personal: [] })[0]).toContain("Guidance for work"); // controls
+    expect(linesFor(dir, { work: [], personal: [join(tmp, "x")] })[0]).toContain("Guidance for personal");
+    expect(linesFor(dir, { work: [join(tmp, "x")], personal: [join(tmp, "x")] })).toEqual([]); // conflict at the cwd
+    expect(linesFor(top, { work: [], personal: [managed] })[0]).toContain("Guidance for personal"); // control
     expect(linesFor(top, { work: [managed], personal: [managed] })).toEqual([]);
+  });
+
+  test("a managed worktree whose source matches both identities gets nothing", () => {
+    const source = join(tmp, "contested", "repo");
+    const { top } = fixture(source);
+    expect(linesFor(top, { work: [], personal: [join(tmp, "contested")] })[0]).toContain("Guidance for personal"); // control
+    expect(linesFor(top, { work: [join(tmp, "contested")], personal: [join(tmp, "contested")] })).toEqual([]);
+    expect(rootOf(top, roots, { paths: { work: [source], personal: [source] }, managedBase: managed })).toBeUndefined();
   });
 
   test("a managed cwd whose own mapping disagrees with its source's identity gets nothing", () => {
