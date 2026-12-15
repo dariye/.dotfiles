@@ -69,6 +69,17 @@ describe("additions", () => {
 });
 
 describe("flow rules", () => {
+  test("lead guidance lists valid stage names", () => {
+    expect(leadGuidance("x")).toContain(Object.keys(STAGES).join(", "));
+    expect(leadGuidance("x")).toContain("never drive or advise");
+  });
+
+  test("worktree guidance explains sandboxed git", () => {
+    expect(WORKTREE).toContain("outside the sandbox");
+    expect(WORKTREE).toContain("as its own command");
+    expect(WORKTREE).toContain("Only git leaves the sandbox");
+  });
+
   test("pushed history is append-only", () => {
     expect(GIT).toContain("Never rewrite a pushed commit");
     expect(GIT).toContain("never tell another agent to");
