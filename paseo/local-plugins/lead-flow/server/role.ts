@@ -2,7 +2,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpat
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { PluginSessionOpenRequest } from "@getpaseo/plugin/server";
-import { GIT, NAMING, PAGES, STAGES, WORKTREE, leadGuidance } from "./guidance";
+import { GIT, GIT_PERSONAL, NAMING, PAGES, STAGES, WORKTREE, leadGuidance } from "./guidance";
 
 type RoleInput = Pick<PluginSessionOpenRequest, "provider" | "labels" | "background">;
 export type Role = keyof typeof STAGES | "lead" | "worker" | "unknown";
@@ -154,7 +154,7 @@ export function additions(
   const added: string[] = [];
   if (root && (!request.background || role !== "worker")) {
     if (role === "lead") added.push(leadGuidance(request.agentId, extra(root)));
-    added.push(GIT, NAMING, PAGES);
+    added.push(root === "personal" ? GIT_PERSONAL : GIT, NAMING, PAGES);
     if (managed || (real(request.cwd) ?? request.cwd).includes("/.worktrees/")) added.push(WORKTREE);
   }
   if (role !== "lead" && role !== "worker" && role !== "unknown") added.push(STAGES[role]);
