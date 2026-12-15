@@ -132,7 +132,7 @@
     "model": "gpt-6.2-sol",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Required review for Claude builds when repo and hand-off context suffice without connectors. For high-stakes diffs use Deep · Codex Astra. Required review for Claude builds on work repos. On personal repos prefer Review · Gemini 4 Carbon unless the diff is high-stakes (then Deep · Codex Astra)."
+    "notes": "Required review for Claude builds on work repos. For high-stakes diffs use Deep · Codex Astra. On personal repos prefer Review · Gemini 4 Carbon for Claude builds."
   },
   {
     "id": "review-carbon",

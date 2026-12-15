@@ -81,6 +81,9 @@ describe("flow rules", () => {
     expect(lead).toContain("Tiers: think with the strongest model for the job");
     expect(lead).toContain("Usage: list_profiles reports each provider's remaining usage.");
     expect(lead).toContain(
+      "except on personal repos, where a Claude build is reviewed with Review · Gemini 4 Carbon instead of Review · Codex Sol",
+    );
+    expect(lead).toContain(
       "Review: use a fresh reviewer from the builder's other model family (Codex build -> Review · Opus; Claude build -> Review · Codex Sol). Family means the underlying model. Claude via Antigravity is still Claude.",
     );
   });
