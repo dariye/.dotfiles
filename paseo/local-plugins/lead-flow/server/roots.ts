@@ -52,8 +52,8 @@ export function loadLocal(file = LOCAL_FILE): Local {
     for (const [key, root] of [["workPaths", "work"], ["personalPaths", "personal"]] as const) {
       if (!Array.isArray(cfg[key])) continue;
       for (const entry of cfg[key] as unknown[]) {
-        const path = typeof entry === "string" ? expand(entry).replace(/\/+$/, "") : "";
-        if (path.startsWith("/")) local.guidancePaths[root].push(path);
+        const full = typeof entry === "string" ? expand(entry) : "";
+        if (full.startsWith("/")) local.guidancePaths[root].push(full.replace(/\/+$/, "") || "/");
         else dropped.push(`${key}: ${JSON.stringify(entry)}`);
       }
     }

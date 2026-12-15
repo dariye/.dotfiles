@@ -38,15 +38,26 @@ const real = (path: string): string | undefined => {
   }
 };
 
-const under = (path: string, base: string) => path === base || path.startsWith(base + "/");
+const under = (path: string, base: string) =>
+  base === "/" ? path.startsWith("/") : path === base || path.startsWith(base + "/");
 
-function matches(path: string, bases: string[]): boolean {
-  return bases.some((raw) => {
-    const base = raw.replace(/\/+$/, "");
-    if (!base) return false;
-    const canonical = real(base);
-    return under(path, base) || (canonical !== undefined && under(path, canonical));
+/** An absolute path without trailing slashes; the filesystem root stays "/". */
+const normalize = (path: string) => path.replace(/\/+$/, "") || "/";
+
+/**
+ * Which identity a canonical path belongs to. Both sides are canonical: a configured base that exists
+ * is compared by realpath (a base that does not exist cannot contain a real path). A path under
+ * both identities is a conflict, which callers treat as no root and never as either identity.
+ */
+function classify(path: string, roots: Roots, paths?: GuidancePaths): Root | "conflict" | undefined {
+  const inside = (bases: string[]) => bases.some((raw) => {
+    if (!raw) return false;
+    const base = normalize(raw);
+    return under(path, real(base) ?? base);
   });
+  const work = inside([roots.work, ...(paths?.work ?? [])]);
+  const personal = inside([roots.personal, ...(paths?.personal ?? [])]);
+  return work && personal ? "conflict" : work ? "work" : personal ? "personal" : undefined;
 }
 
 /** One bounded read of a small regular file: no symlink at the end, no blocking on a FIFO, nothing past 4 KiB. */
@@ -90,8 +101,9 @@ export function sourceOf(cwd: string, managedBase = MANAGED_BASE): string | unde
   if (!id || !slug) return undefined;
   const top = join(base, id, slug);
   for (let dir = canonical; ; dir = dirname(dir)) {
-    const marker = join(dir, ".git");
-    if (existsOrLink(marker)) {
+    const marker = markerState(join(dir, ".git"));
+    if (marker === "unknown") return undefined; // cannot tell: no root, never the parent's
+    if (marker === "present") {
       if (dir !== top) return undefined; // a nested checkout or marker: inherit nothing
       break;
     }
@@ -103,16 +115,18 @@ export function sourceOf(cwd: string, managedBase = MANAGED_BASE): string | unde
   const gitDir = dirname(dirname(entry));
   if (basename(gitDir) !== ".git" || !isDirectory(gitDir)) return undefined;
   const back = oneLine(readPointer(join(entry, "gitdir")), "");
-  if (!back || real(back) !== join(top, ".git")) return undefined;
+  // The recorded path itself must name <top>/.git: its parent canonical, its last component literally ".git".
+  if (!back || basename(back) !== ".git" || real(dirname(back)) !== top) return undefined;
   return dirname(gitDir);
 }
 
-function existsOrLink(path: string): boolean {
+function markerState(path: string): "present" | "absent" | "unknown" {
   try {
     lstatSync(path);
-    return true;
-  } catch {
-    return false;
+    return "present";
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "unknown";
   }
 }
 
@@ -124,18 +138,25 @@ function isDirectory(path: string): boolean {
   }
 }
 
-function match(path: string, roots: Roots, paths?: GuidancePaths): Root | undefined {
-  const work = matches(path, [roots.work, ...(paths?.work ?? [])]);
-  const personal = matches(path, [roots.personal, ...(paths?.personal ?? [])]);
-  return work === personal ? undefined : work ? "work" : "personal";
-}
-
-/** The root for guidance, and whether the cwd resolved through a managed worktree. A path in both roots has none. */
+/**
+ * The root for guidance, and whether it came through a managed worktree.
+ * A canonical cwd under the managed base is decided by the resolver alone (a direct mapping never wins
+ * there), and must agree with any mapping covering its own location. A conflict is terminal.
+ */
 function resolve(cwd: string, roots: Roots, options: ResolveOptions): { root?: Root; managed: boolean } {
-  const direct = match(cwd, roots, options.paths);
-  if (direct) return { root: direct, managed: false };
-  const source = sourceOf(cwd, options.managedBase);
-  return source ? { root: match(source, roots, options.paths), managed: true } : { managed: false };
+  const canonical = real(cwd) ?? cwd;
+  const base = real(options.managedBase ?? MANAGED_BASE);
+  if (base && canonical !== base && under(canonical, base)) {
+    const source = sourceOf(canonical, base);
+    if (!source) return { managed: false };
+    const origin = classify(source, roots, options.paths);
+    const location = classify(canonical, roots, options.paths);
+    if (origin === undefined || origin === "conflict" || location === "conflict") return { managed: false };
+    if (location !== undefined && location !== origin) return { managed: false };
+    return { root: origin, managed: true };
+  }
+  const direct = classify(canonical, roots, options.paths);
+  return direct === undefined || direct === "conflict" ? { managed: false } : { root: direct, managed: false };
 }
 
 export function rootOf(cwd: string, roots: Roots, options: ResolveOptions = {}): Root | undefined {

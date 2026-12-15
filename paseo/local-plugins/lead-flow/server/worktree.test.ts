@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
-  mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+  chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -10,7 +10,11 @@ import { GIT, WORKTREE } from "./guidance";
 import { loadLocal } from "./roots";
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), "wt-")));
-afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+const locked: string[] = [];
+afterAll(() => {
+  for (const dir of locked) chmodSync(dir, 0o755);
+  rmSync(tmp, { recursive: true, force: true });
+});
 
 const managed = join(tmp, "paseo", "worktrees");
 const roots = { work: join(tmp, "work"), personal: join(tmp, "personal") };
@@ -114,6 +118,16 @@ describe("managed worktree resolution", () => {
         const other = fixture(source);
         writeFileSync(join(f.admin, "gitdir"), `${join(other.top, ".git")}\n`);
       }],
+      ["backlink naming a different symlink to the top marker", (f) => {
+        symlinkSync(join(f.top, ".git"), join(f.top, "alias"));
+        writeFileSync(join(f.admin, "gitdir"), `${join(f.top, "alias")}\n`);
+      }],
+      ["backlink naming a .git symlink in another directory", (f) => {
+        const other = join(tmp, `other-${f.slug}`);
+        mkdirSync(other);
+        symlinkSync(join(f.top, ".git"), join(other, ".git"));
+        writeFileSync(join(f.admin, "gitdir"), `${join(other, ".git")}\n`);
+      }],
       ["missing backlink", (f) => rmSync(join(f.admin, "gitdir"))],
       ["admin dir not inside a .git directory", (f) => {
         // the admin entry exists and the backlink matches, but its `.git` parent is a symlink to a file
@@ -148,6 +162,44 @@ describe("managed worktree resolution", () => {
   });
 });
 
+describe("canonical comparison and terminal conflicts", () => {
+  test("a symlink inside a personal path that points at a work checkout is work", () => {
+    mkdirSync(join(roots.personal, "dir"), { recursive: true });
+    mkdirSync(join(roots.work, "repo"), { recursive: true });
+    symlinkSync(join(roots.work, "repo"), join(roots.personal, "dir", "to-work"));
+    expect(rootOf(join(roots.personal, "dir", "to-work"), roots, opts)).toBe("work");
+    expect(rootOf(join(roots.personal, "dir", "to-work"), roots, { paths: { work: [], personal: [join(roots.personal, "dir")] } })).toBe("work");
+  });
+
+  test("a configured path reached through a symlink still matches the canonical cwd", () => {
+    mkdirSync(join(tmp, "real-alias"), { recursive: true });
+    symlinkSync(join(tmp, "real-alias"), join(tmp, "alias-link"));
+    expect(rootOf(join(tmp, "real-alias", "x"), roots, { paths: { work: [], personal: [join(tmp, "alias-link")] } })).toBe("personal");
+  });
+
+  test("an unreadable nested directory ends resolution instead of inheriting the parent's policy", () => {
+    const { top } = fixture(join(roots.personal, "repo"));
+    const nested = join(top, "locked");
+    mkdirSync(join(nested, ".git"), { recursive: true });
+    chmodSync(nested, 0o600);
+    locked.push(nested);
+    expect(rootOf(nested, roots, opts)).toBeUndefined();
+  });
+
+  test("the filesystem root is a valid identity root and part of conflict checks", () => {
+    const all = { work: roots.work, personal: "/" };
+    expect(rootOf("/nowhere/x", all)).toBe("personal");
+    expect(rootOf(join(roots.work, "x"), all)).toBeUndefined();
+    const file = join(tmp, "slash.json");
+    writeFileSync(file, JSON.stringify({ workRoot: roots.work, personalRoot: roots.personal, personalPaths: ["/"] }));
+    const local = loadLocal(file);
+    expect(local.guidancePaths.personal).toEqual(["/"]);
+    expect(local.error).toBeUndefined();
+    expect(rootOf("/nowhere/x", local.roots, { paths: local.guidancePaths })).toBe("personal");
+    expect(rootOf(join(roots.work, "x"), local.roots, { paths: local.guidancePaths })).toBeUndefined();
+  });
+});
+
 describe("prompt for managed worktrees", () => {
   const request = { agentId: "t", purpose: "interactive", background: false } as const;
   const linesFor = (cwd: string, local = paths) =>
@@ -175,6 +227,31 @@ describe("prompt for managed worktrees", () => {
     const { top } = fixture(join(roots.personal, "repo"));
     mkdirSync(join(top, "x", ".git"), { recursive: true });
     expect(linesFor(join(top, "x"))).toEqual([]);
+  });
+
+  test("overlapping mappings give no rules, even for a valid personal source", () => {
+    const { top } = fixture(join(roots.personal, "repo"));
+    expect(linesFor(join(tmp, "x", "r"), { work: [join(tmp, "x")], personal: [join(tmp, "x")] })).toEqual([]);
+    expect(linesFor(top, { work: [managed], personal: [managed] })).toEqual([]);
+  });
+
+  test("a managed cwd whose own mapping disagrees with its source's identity gets nothing", () => {
+    const { top } = fixture(join(roots.personal, "repo"));
+    expect(linesFor(top, { work: [managed], personal: [] })).toEqual([]);
+    expect(linesFor(top, { work: [], personal: [managed] })[0]).toContain("Guidance for personal");
+  });
+
+  test("a mapping over the managed tree never lends its identity to a nested checkout or marker", () => {
+    const mapped = { work: [], personal: [managed] };
+    const { top } = fixture(join(roots.personal, "repo"));
+    mkdirSync(join(top, "vendor", ".git"), { recursive: true });
+    expect(linesFor(join(top, "vendor"), mapped)).toEqual([]);
+    mkdirSync(join(top, "tools"));
+    writeFileSync(join(top, "tools", ".git"), "garbage");
+    expect(linesFor(join(top, "tools"), mapped)).toEqual([]);
+    const bad = join(managed, "id", "unresolved");
+    mkdirSync(bad, { recursive: true });
+    expect(linesFor(bad, mapped)).toEqual([]);
   });
 
   test("an alias loaded through loadLocal yields the personal prompt", () => {
