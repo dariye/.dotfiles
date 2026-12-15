@@ -1,9 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { PluginSessionOpenRequest } from "@getpaseo/plugin/server";
 import { agentRequest, additions, roleOf, type Role } from "./role";
 import { GIT, GIT_PERSONAL, NAMING, PAGES, STAGES, WORKTREE, leadGuidance } from "./guidance";
 
-const roots = { work: "/work", personal: "/personal" };
+// The resolver canonicalizes the cwd, so the fixture directories must exist.
+const base = realpathSync(mkdtempSync(join(tmpdir(), "role-")));
+const roots = { work: join(base, "work"), personal: join(base, "personal") };
+for (const dir of ["work/repo", "work/.worktrees/example", "personal/repo", "personal/example", "personal/.worktrees/example", "outside/example", "outside/repo"]) {
+  mkdirSync(join(base, dir), { recursive: true });
+}
+const outside = join(base, "outside");
 const input = { provider: "claude-code", labels: {}, background: false };
 
 describe("roleOf", () => {
@@ -42,7 +51,7 @@ describe("additions", () => {
 
   test("lead at the personal root configured with a trailing slash", () => {
     const [lead, ...rules] = additions(
-      { ...request, cwd: "/personal" }, "lead", { ...roots, personal: "/personal/" },
+      { ...request, cwd: roots.personal }, "lead", { ...roots, personal: roots.personal + "/" },
       (root) => [`Guidance for ${root}`],
     );
     expect(lead).toContain("Guidance for personal");
@@ -50,15 +59,15 @@ describe("additions", () => {
   });
 
   test("stage rules travel outside the roots and to background agents", () => {
-    expect(linesFor("/outside/example", "build")).toEqual([STAGES.build]);
-    expect(linesFor("/personal/example", "build", true)).toEqual([GIT_PERSONAL, NAMING, PAGES, STAGES.build]);
-    expect(linesFor("/personal/example", "worker", true)).toEqual([]);
-    expect(linesFor("/outside/example", "worker")).toEqual([]);
+    expect(linesFor(`${outside}/example`, "build")).toEqual([STAGES.build]);
+    expect(linesFor(`${roots.personal}/example`, "build", true)).toEqual([GIT_PERSONAL, NAMING, PAGES, STAGES.build]);
+    expect(linesFor(`${roots.personal}/example`, "worker", true)).toEqual([]);
+    expect(linesFor(`${outside}/example`, "worker")).toEqual([]);
   });
 
   test("history opens preserve the existing environment and prompt", () => {
     const history: PluginSessionOpenRequest = {
-      ...request, cwd: "/outside", purpose: "history", workspaceId: null,
+      ...request, cwd: outside, purpose: "history", workspaceId: null,
       reason: "resume", title: null, metadata: {}, tools: [], mcpServers: {},
       env: { EXISTING: "keep" }, appendSystemPrompt: ["keep"],
     };
@@ -77,13 +86,13 @@ describe("Git rule by root", () => {
 
   test("the work text is unchanged and only the personal root gets the exception", () => {
     expect(GIT).toBe(WORK_GIT);
-    expect(rulesFor("/work/repo")).toEqual([WORK_GIT]);
-    expect(rulesFor("/personal/repo")).toEqual([GIT_PERSONAL]);
+    expect(rulesFor(`${roots.work}/repo`)).toEqual([WORK_GIT]);
+    expect(rulesFor(`${roots.personal}/repo`)).toEqual([GIT_PERSONAL]);
     expect(GIT_PERSONAL).not.toBe(GIT);
   });
 
   test("an unresolved root gets no Git text at all", () => {
-    expect(rulesFor("/outside/repo")).toEqual([]);
+    expect(rulesFor(`${outside}/repo`)).toEqual([]);
   });
 
   test("the personal exception is conjunctive, scoped to the launch repository, the lead and the draft", () => {

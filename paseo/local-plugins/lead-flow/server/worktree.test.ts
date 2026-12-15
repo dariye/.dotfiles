@@ -175,7 +175,7 @@ describe("canonical comparison and terminal conflicts", () => {
   test("a configured path reached through a symlink still matches the canonical cwd", () => {
     mkdirSync(join(tmp, "real-alias"), { recursive: true });
     symlinkSync(join(tmp, "real-alias"), join(tmp, "alias-link"));
-    expect(rootOf(join(tmp, "real-alias", "x"), roots, { paths: { work: [], personal: [join(tmp, "alias-link")] } })).toBe("personal");
+    expect(rootOf(join(tmp, "real-alias"), roots, { paths: { work: [], personal: [join(tmp, "alias-link")] } })).toBe("personal");
   });
 
   test("an unreadable nested directory ends resolution instead of inheriting the parent's policy", () => {
@@ -187,20 +187,36 @@ describe("canonical comparison and terminal conflicts", () => {
     expect(rootOf(nested, roots, opts)).toBeUndefined();
   });
 
-  test("a stale, dangling or inaccessible cwd below a personal alias gets no identity from its spelling", () => {
+  test("any cwd that cannot be canonicalized has no root", () => {
     const aliasDir = join(tmp, "alias-parent");
     mkdirSync(join(aliasDir, "locked"), { recursive: true });
     const mapped = { paths: { work: [], personal: [aliasDir] } };
-    expect(rootOf(join(aliasDir, "stale", "x"), roots, mapped)).toBe("personal"); // missing leaf, verified ancestor
-    symlinkSync(join(roots.work, "gone"), join(aliasDir, "dangling")); // points at a missing work path
-    expect(rootOf(join(aliasDir, "dangling"), roots, mapped)).toBeUndefined();
-    expect(rootOf(join(aliasDir, "dangling", "x"), roots, mapped)).toBeUndefined();
+    expect(rootOf(join(aliasDir, "ok"), roots, mapped)).toBeUndefined(); // missing leaf
+    expect(rootOf(aliasDir, roots, mapped)).toBe("personal"); // control: the existing directory resolves
+    expect(rootOf(join(aliasDir, "stale", "x"), roots, mapped)).toBeUndefined();
+    expect(rootOf(`${aliasDir}/gone/../locked`, roots, mapped)).toBeUndefined(); // .. through a missing component
+    symlinkSync(join(roots.work, "gone"), join(aliasDir, "dangling"));
+    for (const spelling of [join(aliasDir, "dangling"), join(aliasDir, "dangling") + "/", join(aliasDir, "dangling", "x")]) {
+      expect(rootOf(spelling, roots, mapped)).toBeUndefined();
+    }
+    writeFileSync(join(aliasDir, "file"), "x");
+    expect(rootOf(join(aliasDir, "file", "child"), roots, mapped)).toBeUndefined();
     symlinkSync(join(aliasDir, "loop"), join(aliasDir, "loop"));
     expect(rootOf(join(aliasDir, "loop", "x"), roots, mapped)).toBeUndefined();
     const closed = join(aliasDir, "locked");
     chmodSync(closed, 0o600);
     locked.push(closed);
     expect(rootOf(join(closed, "x"), roots, mapped)).toBeUndefined();
+    chmodSync(closed, 0o755);
+    expect(rootOf(closed, roots, mapped)).toBe("personal"); // control: an existing dir still resolves
+  });
+
+  test("a stale container with an absent managed base never takes a direct mapping", () => {
+    const absent = join(tmp, "absent", "worktrees");
+    const everything = { paths: { work: [], personal: ["/"] }, managedBase: absent };
+    for (const dir of [absent, join(absent, "id"), join(absent, "id", "slug")]) {
+      expect(rootOf(dir, roots, everything)).toBeUndefined();
+    }
   });
 
   test("the managed base and its <id> containers are never a root, even under a mapping", () => {
@@ -216,14 +232,15 @@ describe("canonical comparison and terminal conflicts", () => {
 
   test("the filesystem root is a valid identity root and part of conflict checks", () => {
     const all = { work: roots.work, personal: "/" };
-    expect(rootOf("/nowhere/x", all)).toBe("personal");
+    mkdirSync(join(tmp, "elsewhere2"), { recursive: true });
+    expect(rootOf(join(tmp, "elsewhere2"), all)).toBe("personal");
     expect(rootOf(join(roots.work, "x"), all)).toBeUndefined();
     const file = join(tmp, "slash.json");
     writeFileSync(file, JSON.stringify({ workRoot: roots.work, personalRoot: roots.personal, personalPaths: ["/"] }));
     const local = loadLocal(file);
     expect(local.guidancePaths.personal).toEqual(["/"]);
     expect(local.error).toBeUndefined();
-    expect(rootOf("/nowhere/x", local.roots, { paths: local.guidancePaths })).toBe("personal");
+    expect(rootOf(join(tmp, "elsewhere2"), local.roots, { paths: local.guidancePaths })).toBe("personal");
     expect(rootOf(join(roots.work, "x"), local.roots, { paths: local.guidancePaths })).toBeUndefined();
   });
 });
