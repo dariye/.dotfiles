@@ -197,10 +197,10 @@ describe("canonical comparison and terminal conflicts", () => {
     expect(rootOf(join(aliasDir, "dangling", "x"), roots, mapped)).toBeUndefined();
     symlinkSync(join(aliasDir, "loop"), join(aliasDir, "loop"));
     expect(rootOf(join(aliasDir, "loop", "x"), roots, mapped)).toBeUndefined();
-    const locked = join(aliasDir, "locked");
-    chmodSync(locked, 0o600);
-    locked.push(locked);
-    expect(rootOf(join(locked, "x"), roots, mapped)).toBeUndefined();
+    const closed = join(aliasDir, "locked");
+    chmodSync(closed, 0o600);
+    locked.push(closed);
+    expect(rootOf(join(closed, "x"), roots, mapped)).toBeUndefined();
   });
 
   test("the managed base and its <id> containers are never a root, even under a mapping", () => {
