@@ -116,7 +116,7 @@ export function sourceOf(cwd: string, managedBase = MANAGED_BASE): string | unde
   if (basename(gitDir) !== ".git" || !isDirectory(gitDir)) return undefined;
   const back = oneLine(readPointer(join(entry, "gitdir")), "");
   // The recorded path itself must name <top>/.git: its parent canonical, its last component literally ".git".
-  if (!back || basename(back) !== ".git" || real(dirname(back)) !== top) return undefined;
+  if (!back || back.endsWith("/") || basename(back) !== ".git" || real(dirname(back)) !== top) return undefined;
   return dirname(gitDir);
 }
 
@@ -143,10 +143,31 @@ function isDirectory(path: string): boolean {
  * A canonical cwd under the managed base is decided by the resolver alone (a direct mapping never wins
  * there), and must agree with any mapping covering its own location. A conflict is terminal.
  */
+/**
+ * The canonical form of a cwd, or undefined when its identity cannot be established. A missing leaf keeps
+ * the historical behaviour by resolving through its nearest existing ancestor; a dangling symlink, a
+ * permission error, a symlink loop or any other lookup failure gives nothing.
+ */
+function canonicalCwd(cwd: string): string | undefined {
+  let rest = "";
+  for (let dir = cwd; ; dir = dirname(dir)) {
+    try {
+      return rest ? join(realpathSync(dir), rest) : realpathSync(dir);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+    }
+    if (markerState(dir) !== "absent") return undefined; // a dangling symlink, or an unknown state
+    if (dirname(dir) === dir) return undefined;
+    rest = rest ? join(basename(dir), rest) : basename(dir);
+  }
+}
+
 function resolve(cwd: string, roots: Roots, options: ResolveOptions): { root?: Root; managed: boolean } {
-  const canonical = real(cwd) ?? cwd;
+  const canonical = canonicalCwd(cwd);
+  if (!canonical) return { managed: false };
   const base = real(options.managedBase ?? MANAGED_BASE);
-  if (base && canonical !== base && under(canonical, base)) {
+  if (base && under(canonical, base)) { // the base and its <id> containers too: sourceOf refuses them
     const source = sourceOf(canonical, base);
     if (!source) return { managed: false };
     const origin = classify(source, roots, options.paths);

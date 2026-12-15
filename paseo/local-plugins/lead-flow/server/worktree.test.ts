@@ -118,6 +118,7 @@ describe("managed worktree resolution", () => {
         const other = fixture(source);
         writeFileSync(join(f.admin, "gitdir"), `${join(other.top, ".git")}\n`);
       }],
+      ["backlink ending in .git/", (f) => writeFileSync(join(f.admin, "gitdir"), `${join(f.top, ".git")}/\n`)],
       ["backlink naming a different symlink to the top marker", (f) => {
         symlinkSync(join(f.top, ".git"), join(f.top, "alias"));
         writeFileSync(join(f.admin, "gitdir"), `${join(f.top, "alias")}\n`);
@@ -184,6 +185,33 @@ describe("canonical comparison and terminal conflicts", () => {
     chmodSync(nested, 0o600);
     locked.push(nested);
     expect(rootOf(nested, roots, opts)).toBeUndefined();
+  });
+
+  test("a stale, dangling or inaccessible cwd below a personal alias gets no identity from its spelling", () => {
+    const aliasDir = join(tmp, "alias-parent");
+    mkdirSync(join(aliasDir, "locked"), { recursive: true });
+    const mapped = { paths: { work: [], personal: [aliasDir] } };
+    expect(rootOf(join(aliasDir, "stale", "x"), roots, mapped)).toBe("personal"); // missing leaf, verified ancestor
+    symlinkSync(join(roots.work, "gone"), join(aliasDir, "dangling")); // points at a missing work path
+    expect(rootOf(join(aliasDir, "dangling"), roots, mapped)).toBeUndefined();
+    expect(rootOf(join(aliasDir, "dangling", "x"), roots, mapped)).toBeUndefined();
+    symlinkSync(join(aliasDir, "loop"), join(aliasDir, "loop"));
+    expect(rootOf(join(aliasDir, "loop", "x"), roots, mapped)).toBeUndefined();
+    const locked = join(aliasDir, "locked");
+    chmodSync(locked, 0o600);
+    locked.push(locked);
+    expect(rootOf(join(locked, "x"), roots, mapped)).toBeUndefined();
+  });
+
+  test("the managed base and its <id> containers are never a root, even under a mapping", () => {
+    const { top } = fixture(join(roots.personal, "repo"));
+    const everything = { paths: { work: [], personal: ["/"] }, managedBase: managed };
+    const idDir = join(managed, "id");
+    for (const dir of [managed, idDir]) {
+      expect(rootOf(dir, roots, everything)).toBeUndefined();
+      expect(rootOf(dir, roots, { paths: { work: [], personal: [dir] }, managedBase: managed })).toBeUndefined();
+    }
+    expect(rootOf(top, roots, everything)).toBe("personal");
   });
 
   test("the filesystem root is a valid identity root and part of conflict checks", () => {
