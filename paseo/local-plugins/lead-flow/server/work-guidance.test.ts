@@ -26,8 +26,9 @@ test("reads fresh work guidance, including an empty array, and falls back only w
     const linesFor = (root: "personal" | "work") => root === "work"
       ? readWorkGuidance(work, fallback)
       : ["personal line"];
-    const rules = additions({ cwd: "/personal", purpose: "interactive", agentId: "test",
-      background: false }, "lead", { work, personal: "/personal" }, linesFor);
+    const personal = mkdtempSync(join(tmpdir(), "personal-"));
+    const rules = additions({ cwd: personal, purpose: "interactive", agentId: "test",
+      background: false }, "lead", { work, personal }, linesFor);
     expect(rules[0]).toContain("personal line");
     expect(log).not.toHaveBeenCalled();
   } finally {

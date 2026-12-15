@@ -48,3 +48,12 @@ export function leadGuidance(agentId: string, extra: string[] = []): string {
   lines.push(...extra);
   return lines.join("\n");
 }
+
+/**
+ * Personal root only (selected by additions() when the resolved root is personal): GIT with a narrower,
+ * conjunctive exception, scoped to the task branch of the launch repository. Defined last so GIT keeps its place.
+ */
+const WORK_EXCEPTION = `Exception, lead agents only: once the user approved the plan and the review has no open findings, push the task branch and open a draft PR without asking. `;
+const PERSONAL_EXCEPTION = `Exception, lead agents only, for the task branch of the repository you were started in: if the user approved this task's plan in this session and the last review of that branch's current HEAD has no open findings, push that branch and open its draft PR without asking again. The build approval rule above is unchanged. When you switch to another checkout, follow the policy of that destination repository; for an unknown destination ask. Everything else is as above: never force, never main, never skip hooks; marking ready and merging stay the user's. `;
+if (!GIT.includes(WORK_EXCEPTION)) throw new Error("GIT_PERSONAL: the exception text in GIT changed");
+export const GIT_PERSONAL = GIT.replace(WORK_EXCEPTION, PERSONAL_EXCEPTION);
