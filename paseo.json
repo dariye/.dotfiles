@@ -1,0 +1,5 @@
+{
+  "worktree": {
+    "setup": "~/.paseo/bin/worktree-setup 'cd paseo/local-plugins/lead-flow && bun install'"
+  }
+}
