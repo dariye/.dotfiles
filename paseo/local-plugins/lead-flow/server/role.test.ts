@@ -90,6 +90,14 @@ describe("additions", () => {
       expect(line).toContain("the Git, naming and pages rules still apply");
     });
 
+    test("a warned root session keeps the Git, naming and pages rules next to the warning", () => {
+      const labels = { "flow.stage": "typo" };
+      const cwd = `${roots.personal}/repo`;
+      const all = additions({ ...request, labels, cwd }, roleOf({ ...input, labels }), roots, () => []);
+      expect(all.slice(0, 3)).toEqual([GIT_PERSONAL, NAMING, PAGES]);
+      expect(all.filter((line) => line.startsWith("Stage rules are missing"))).toHaveLength(1);
+    });
+
     test("drive warns too, and the warning survives in every root", () => {
       expect(warned({ "flow.stage": "drive" })).toHaveLength(1);
       expect(warned({ "flow.stage": "drive" }, `${roots.personal}/repo`)).toHaveLength(1);
