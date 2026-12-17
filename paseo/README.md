@@ -15,7 +15,7 @@ The research subagents live in `claude/agents/` and link into `~/.claude/agents/
 
 ## Stage labels and review
 
-Set `labels: {"flow.stage": "<stage>"}` when launching a stage from a profile. The supported stages are `validate`, `settle`, `build`, `review`, `second-reader` and `advisor`. Interactive agents get the matching stage rules even outside the configured roots. The plugin exports `PASEO_FLOW_ROLE` on agent opens. An unlabelled, foreground Claude agent with no parent is a `lead`. Other unlabelled agents are `worker`, and an invalid stage label gets `unknown`.
+Set `labels: {"flow.stage": "<stage>"}` when launching a stage from a profile. The supported stages are `validate`, `settle`, `build`, `review`, `second-reader` and `advisor`. Interactive agents get the matching stage rules even outside the configured roots. The plugin exports `PASEO_FLOW_ROLE` on agent opens. An unlabelled, foreground Claude agent with no parent is a `lead`. Other unlabelled agents are `worker`. `advise` is accepted as `advisor`; `drive` (the lead's own step) is a plain `worker`; any other stage label gets `unknown`. No label can make a lead. An agent whose label is invalid, or that another agent started without one, is told that its stage rules are missing; sessions nobody labels on purpose (the user's own, schedules, the CLI, probes, background helpers) are not.
 
 The required reviewer appends each round to `<repo toplevel>/.handoff/review.md`. A clean round starts with these adjacent lines:
 
@@ -25,6 +25,10 @@ Open: 0 blocker, 0 should-fix
 ```
 
 The Claude hook checks the last round just before a lead runs `git -C <worktree> push origin <branch>` or `gh pr create --draft`. A missing, stale or open round prompts for approval. Gemini 4 Neon is an optional second reader for personal repos and writes `review-gemini.md`.
+
+## Gate for this directory
+
+Run from the repo root: `python3 -m unittest discover -s tests -v` (it must list both hook suites; "Ran 0 tests" is a failure). Run from `paseo/local-plugins/lead-flow`: `bun install`, `bun test` and `bun run typecheck`. New worktrees run `bun install` there through `paseo.json`.
 
 ## Existing pre-push hooks
 
