@@ -9,10 +9,17 @@ export type Role = keyof typeof STAGES | "lead" | "worker" | "unknown";
 type Root = "work" | "personal";
 type Roots = Record<Root, string>;
 
+/** Step words leads have used as labels. `advise` is the advisor stage. */
+const ALIASES: Record<string, keyof typeof STAGES> = { advise: "advisor" };
+/** `drive` is the lead's own step, not a stage a child can hold: a plain, non-privileged worker. */
+
 export function roleOf({ provider, labels, background }: RoleInput): Role {
   if (Object.hasOwn(labels, "flow.stage")) {
+    // Whatever the label says, it never grants lead: only the unlabelled rule below can.
     const stage = labels["flow.stage"];
-    return Object.hasOwn(STAGES, stage) ? stage as keyof typeof STAGES : "unknown";
+    if (Object.hasOwn(STAGES, stage)) return stage as keyof typeof STAGES;
+    if (Object.hasOwn(ALIASES, stage)) return ALIASES[stage];
+    return stage === "drive" ? "worker" : "unknown";
   }
   return provider.startsWith("claude") && !Object.hasOwn(labels, "paseo.parent-agent-id") && !background
     ? "lead"
@@ -167,8 +174,27 @@ export function rootOf(cwd: string, roots: Roots, options: ResolveOptions = {}):
   return resolve(cwd, roots, options).root;
 }
 
+/**
+ * A line when stage-specific rules are missing for an agent that should have them: an invalid label, `drive`,
+ * or no label at all on an agent another agent started. Sessions nobody labels on purpose (the user's own,
+ * schedules, the CLI, probes, background helpers) get nothing.
+ */
+function stageWarning(labels: Record<string, string>, background: boolean): string | undefined {
+  const valid = Object.keys(STAGES).join(", ");
+  const tail = `If you were given a stage, tell whoever started you; the Git, naming and pages rules still apply.`;
+  if (Object.hasOwn(labels, "flow.stage")) {
+    const stage = labels["flow.stage"];
+    if (Object.hasOwn(STAGES, stage) || Object.hasOwn(ALIASES, stage)) return undefined;
+    return `Stage rules are missing: your flow.stage label ${JSON.stringify(stage.slice(0, 40))} is not a stage (valid: ${valid}). ${tail}`;
+  }
+  if (!background && Object.hasOwn(labels, "paseo.parent-agent-id")) {
+    return `Stage rules are missing: another agent started you without a flow.stage label (valid: ${valid}). ${tail}`;
+  }
+  return undefined;
+}
+
 export function additions(
-  request: Pick<PluginSessionOpenRequest, "purpose" | "cwd" | "agentId" | "background">,
+  request: Pick<PluginSessionOpenRequest, "purpose" | "cwd" | "agentId" | "background"> & { labels?: Record<string, string> },
   role: Role,
   roots: Roots,
   extra: (root: Root) => string[],
@@ -183,6 +209,10 @@ export function additions(
     if (managed || (real(request.cwd) ?? request.cwd).includes("/.worktrees/")) added.push(WORKTREE);
   }
   if (role !== "lead" && role !== "worker" && role !== "unknown") added.push(STAGES[role]);
+  else if (role !== "lead") {
+    const warning = stageWarning(request.labels ?? {}, request.background);
+    if (warning) added.push(warning);
+  }
   return added;
 }
 
