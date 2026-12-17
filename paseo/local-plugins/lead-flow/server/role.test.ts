@@ -189,6 +189,19 @@ describe("flow rules", () => {
     );
   });
 
+  test("only a Build profile builds (SR-007b)", () => {
+    expect(leadGuidance("x")).toContain(
+      "Sol only when the build needs it). Drive and Settle profiles never build; a builder comes from a Build profile.",
+    );
+  });
+
+  test("review stage re-checks HEAD before finishing (SR-014)", () => {
+    expect(STAGES.review).toContain("Record the HEAD you started from. Before you finish, re-run git rev-parse HEAD. If it moved, review the delta");
+    expect(STAGES.review).toContain("append a round for the new HEAD");
+    expect(STAGES.review).not.toContain("review.json");
+    expect(STAGES.review).not.toContain("reviewer");
+  });
+
   test("worktree guidance explains sandboxed git", () => {
     expect(WORKTREE).toContain("outside the sandbox");
     expect(WORKTREE).toContain("as its own command");
