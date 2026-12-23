@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 // The plugin reads ~/.config/paseo/local.json when it loads and Bun fixes HOME at startup, so the real
 // entry point runs in a child process whose HOME holds a fixture overlay. The child registers the plugin
-// against a fake server and drives the two hooks it registers.
+// against a fake server and drives the placement and agent-open hooks.
 const driver = (entry: string, work: string, personal: string, alias: string) => `
   const { default: contribute } = await import(${JSON.stringify(entry)});
   const hooks = new Map();
