@@ -76,11 +76,11 @@ To refresh `profiles.json` after changing profiles in Paseo: `jq '.daemon.agentP
 Schedules live in Paseo's own state, not in this repo. Recreate them by hand after a reset:
 
 ```sh
-# Daily setup review: reads agents, token logs and "Lessons:" lines, writes ranked proposals
+# Weekly setup review: reads agents, token logs and "Lessons:" lines, writes ranked proposals
 # to ~/.paseo/plugin-data/setup-review/. Propose-only; the user says "do proposal N" to build one.
-paseo schedule create --name setup-review --cron "0 8 * * *" --timezone Europe/Copenhagen \
+paseo schedule create --name setup-review --cron "30 20 * * 1" --timezone Europe/Copenhagen \
   --provider claude/claude-sonnet-5-5 --thinking medium --mode auto \
-  --cwd ~/workspace/personal --no-archive-on-finish --max-runs 14 \
+  --cwd ~/workspace/personal --no-archive-on-finish \
   "Run the setup-review skill: read <path to setup-review>/SKILL.md and follow it exactly. Propose only; change no config or code, and start no other agents."
 ```
 
