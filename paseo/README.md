@@ -5,7 +5,7 @@ Config for [Paseo](https://paseo.sh) coding agents: two local plugins, three scr
 | Path | What it does |
 |---|---|
 | `local-plugins/lead-flow/` | Adds the working rules to agents' system prompts: the git rule for every agent, the setup-log rule in worktrees, the plan -> build -> review -> PR flow for lead agents (plan review only when the change needs it; research goes to scouts). `PR-WATCH.md` is the PR loop. |
-| `local-plugins/env-router/` | Puts worktrees under their identity root (work or personal) and injects an allowlist of mise variables into each agent. |
+| `local-plugins/env-router/` | Puts worktrees under their identity root (work or personal), links the personal root's shared skills into new personal worktrees and injects an allowlist of mise variables into each agent. |
 | `bin/worktree-setup` | Wraps a worktree setup command and writes `.paseo-setup.log` (`status: running / ok / FAILED`). |
 | `bin/project-init` | Prepares a repo for Paseo worktrees: a local `paseo.json`, exclude lines, a Git pre-push wrapper, `.worktreeinclude` candidates and an optional `--probe`. |
 | `bin/agent-pre-push` | Checks the Paseo role and protects main and master against accidental agent pushes. |

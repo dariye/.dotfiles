@@ -3,12 +3,14 @@ import { basename, join, sep } from "node:path";
 import { loadLocal } from "./roots";
 
 /**
- * Each identity root holds a `.mcp.json`, CLAUDE.md and skills that Claude Code loads by
- * walking up from its working directory. A worktree outside the root loses all of them,
- * so worktrees of a repo under a root are created inside that root's `.worktrees/`.
+ * Each identity root holds a `.mcp.json` and CLAUDE.md that Claude Code loads by
+ * walking up from its working directory (its skills do not load that way,
+ * see skills.ts). A worktree outside the root loses both, so worktrees of a repo under a root
+ * are created inside that root's `.worktrees/`.
  */
 const local = loadLocal();
 export const IDENTITY_ROOTS = [local.roots.work, local.roots.personal];
+export const PERSONAL_ROOT = local.roots.personal;
 /** Set when ~/.config/paseo/local.json exists but is unreadable (see roots.ts). */
 export const LOCAL_ERROR = local.error;
 
