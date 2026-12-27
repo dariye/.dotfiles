@@ -24,7 +24,7 @@ Reviewed: <full 40-character HEAD sha>
 Open: 0 blocker, 0 should-fix
 ```
 
-The Claude hook checks the last round just before a lead runs `git -C <worktree> push origin <branch>` or `gh pr create --draft`. A missing, stale or open round prompts for approval. Gemini 4 Neon is an optional second reader for personal repos and writes `review-gemini.md`.
+The Claude hook checks the last round just before a lead runs `git -C <worktree> push origin <branch>` or `gh pr create --draft`. A missing, stale or open round prompts for approval. Gemini Neon is an optional second reader for personal repos and writes `review-gemini.md`.
 
 ## Gate for this directory
 
@@ -70,6 +70,7 @@ paseo reload && paseo plugin reload env-router && paseo plugin reload lead-flow
 ```
 
 To refresh `profiles.json` after changing profiles in Paseo: `jq '.daemon.agentProfiles' ~/.paseo/config.json > paseo/profiles.json`.
+Claude profiles use family aliases; Codex and Gemini stay pinned and are bumped by hand when the setup review flags them.
 
 ## Schedules
 
@@ -79,7 +80,7 @@ Schedules live in Paseo's own state, not in this repo. Recreate them by hand aft
 # Weekly setup review: reads agents, token logs and "Lessons:" lines, writes ranked proposals
 # to ~/.paseo/plugin-data/setup-review/. Propose-only; the user says "do proposal N" to build one.
 paseo schedule create --name setup-review --cron "30 20 * * 1" --timezone Europe/Copenhagen \
-  --provider claude/claude-sonnet-5-5 --thinking medium --mode auto \
+  --provider claude/sonnet --thinking medium --mode auto \
   --cwd ~/workspace/personal --no-archive-on-finish \
   "Run the setup-review skill: read <path to setup-review>/SKILL.md and follow it exactly. Propose only; change no config or code, and start no other agents."
 ```

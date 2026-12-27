@@ -1,9 +1,9 @@
 [
   {
     "id": "drive",
-    "name": "Drive · Opus 5.5",
+    "name": "Drive · Opus",
     "provider": "claude",
-    "model": "claude-opus-5-5",
+    "model": "opus",
     "modeId": "auto",
     "thinkingOptionId": "medium",
     "notes": "First agent for a task. Pick when the lead needs the user's connectors and repo skills."
@@ -28,7 +28,7 @@
   },
   {
     "id": "validate-gemini",
-    "name": "Validate · Gemini 4 Neon",
+    "name": "Validate · Gemini Neon",
     "provider": "antigravity",
     "model": "gemini-4-neon",
     "modeId": "auto",
@@ -37,7 +37,7 @@
   },
   {
     "id": "advisor-gemini",
-    "name": "Advisor · Gemini 4 Neon",
+    "name": "Advisor · Gemini Neon",
     "provider": "antigravity",
     "model": "gemini-4-neon",
     "modeId": "auto",
@@ -55,7 +55,7 @@
   },
   {
     "id": "gemini-second-reader",
-    "name": "Second reader · Gemini 4 Neon",
+    "name": "Second reader · Gemini Neon",
     "provider": "antigravity",
     "model": "gemini-4-neon",
     "modeId": "auto",
@@ -64,18 +64,18 @@
   },
   {
     "id": "settle",
-    "name": "Settle · Opus 5.5",
+    "name": "Settle · Opus",
     "provider": "claude",
-    "model": "claude-opus-5-5",
+    "model": "opus",
     "modeId": "acceptEdits",
     "thinkingOptionId": "high",
-    "notes": "Default settle, only when the lead rejects a blocker or high finding. For high-stakes plans use Settle deep · Fable 5.2."
+    "notes": "Default settle, only when the lead rejects a blocker or high finding. For high-stakes plans use Settle deep · Fable."
   },
   {
     "id": "revise-fable",
-    "name": "Settle deep · Fable 5.2",
+    "name": "Settle deep · Fable",
     "provider": "claude",
-    "model": "claude-fable-5-2",
+    "model": "fable",
     "modeId": "acceptEdits",
     "thinkingOptionId": "high",
     "notes": "Settle a disputed blocker or high finding. Only when the task is high-stakes: it spans packages or services, or touches a public interface, schema, migration, auth, secrets, CI or deploy, or is hard to undo. Also when the user asks for it."
@@ -100,27 +100,27 @@
   },
   {
     "id": "build-sonnet",
-    "name": "Build · Sonnet 5.5",
+    "name": "Build · Sonnet",
     "provider": "claude",
-    "model": "claude-sonnet-5-5",
-    "modeId": "bypassPermissions",
+    "model": "sonnet",
+    "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Builder after the user's approval when the build needs connector context."
+    "notes": "Builder after the user's approval; first choice when Codex is rationed or the build needs connector context."
   },
   {
     "id": "build-carbon",
-    "name": "Build · Gemini 4 Carbon",
+    "name": "Build · Gemini Carbon",
     "provider": "antigravity",
     "model": "gemini-4-carbon",
     "modeId": "full-access",
     "thinkingOptionId": "medium",
-    "notes": "Builder for personal repos only, when Codex is rationed or the work needs no connectors. Required review is Review · Opus 5.5 (other family from Gemini). Never on work repos."
+    "notes": "Builder for personal repos only, when Codex is rationed or the work needs no connectors. Required review is Review · Opus (other family from Gemini). Never on work repos."
   },
   {
     "id": "review-opus",
-    "name": "Review · Opus 5.5",
+    "name": "Review · Opus",
     "provider": "claude",
-    "model": "claude-opus-5-5",
+    "model": "opus",
     "modeId": "acceptEdits",
     "thinkingOptionId": "high",
     "notes": "Required review for Codex and Gemini builds."
@@ -132,11 +132,11 @@
     "model": "gpt-6.2-sol",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Required review for Claude builds on work repos. For high-stakes diffs use Deep · Codex Astra. On personal repos prefer Review · Gemini 4 Carbon for Claude builds."
+    "notes": "Required review for Claude builds on work repos. For high-stakes diffs use Deep · Codex Astra. On personal repos prefer Review · Gemini Carbon for Claude builds."
   },
   {
     "id": "review-carbon",
-    "name": "Review · Gemini 4 Carbon",
+    "name": "Review · Gemini Carbon",
     "provider": "antigravity",
     "model": "gemini-4-carbon",
     "modeId": "auto",

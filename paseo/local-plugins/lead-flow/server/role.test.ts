@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -190,11 +191,32 @@ describe("flow rules", () => {
     expect(lead).toContain("Tiers: think with the strongest model for the job");
     expect(lead).toContain("Usage: list_profiles reports each provider's remaining usage.");
     expect(lead).toContain(
-      "except on personal repos, where a Claude build is reviewed with Review · Gemini 4 Carbon instead of Review · Codex Sol",
+      "except on personal repos, where a Claude build is reviewed with Review · Gemini Carbon instead of Review · Codex Sol",
     );
     expect(lead).toContain(
       "Review: use a fresh reviewer from the builder's other model family (Codex build -> Review · Opus; Claude build -> Review · Codex Sol). Family means the underlying model. Claude via Antigravity is still Claude.",
     );
+  });
+
+  test("lead guidance names profiles without versions and states the alias rule", () => {
+    const lead = leadGuidance("x");
+    expect(lead).not.toMatch(/Gemini \d|(Fable|Opus|Sonnet) \d/);
+    expect(lead).toContain("Validate · Gemini Neon and Advisor · Gemini Neon");
+    expect(lead).toContain("Settle deep · Fable only when");
+    expect(lead).toContain("build with the first of Build · Sonnet, then Build · Gemini Carbon");
+    expect(lead).toContain(
+      "Claude profiles use family aliases (opus, sonnet, fable) that track the newest model; pin an exact model ID on one agent only when the task needs it, and say so in plan.md.",
+    );
+  });
+
+  test("profiles carry no versions in names or Claude models", () => {
+    const profiles: { id: string; name: string; provider: string; model: string; modeId: string; notes: string }[] =
+      JSON.parse(readFileSync(new URL("../../../profiles.json", import.meta.url), "utf8"));
+    for (const p of profiles) {
+      expect(`${p.name} ${p.notes}`).not.toMatch(/(Gemini|Fable|Opus|Sonnet) \d/);
+      if (p.provider === "claude") expect(["opus", "sonnet", "fable"]).toContain(p.model);
+    }
+    expect(profiles.find((p) => p.id === "build-sonnet")?.modeId).toBe("auto");
   });
 
   test("only a Build profile builds (SR-007b)", () => {
