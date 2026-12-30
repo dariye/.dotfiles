@@ -194,7 +194,7 @@ describe("flow rules", () => {
       "except on personal repos, where a Claude build is reviewed with Review · Gemini Carbon instead of Review · Codex Sol",
     );
     expect(lead).toContain(
-      "Review: use a fresh reviewer from the builder's other model family (Codex build -> Review · Opus; Claude build -> Review · Codex Sol). Family means the underlying model. Claude via Antigravity is still Claude.",
+      "Review: use a fresh reviewer from the builder's other model family (Codex or Gemini build -> Review · Opus; Claude build -> Review · Codex Sol). Family means the underlying model. Claude via Antigravity is still Claude.",
     );
   });
 
@@ -203,7 +203,9 @@ describe("flow rules", () => {
     expect(lead).not.toMatch(/Gemini \d|(Fable|Opus|Sonnet) \d/);
     expect(lead).toContain("Validate · Gemini Neon and Advisor · Gemini Neon");
     expect(lead).toContain("Settle deep · Fable only when");
-    expect(lead).toContain("build with the first of Build · Sonnet, then Build · Gemini Carbon");
+    expect(lead).toContain(
+      ": use the first above 20% (no figure counts as above) of Build · Gemini Carbon (personal repos only), Build · Sonnet, a Codex builder (if all are low, pick the highest remaining and tell the user)",
+    );
     expect(lead).toContain(
       "Claude profiles use family aliases (opus, sonnet, fable) that track the newest model; pin an exact model ID on one agent only when the task needs it, and say so in plan.md.",
     );
@@ -258,5 +260,76 @@ describe("flow rules", () => {
       expect(guidance).toContain("not the hand-off file");
     }
     expect(leadGuidance("x")).toContain("Never put them in a public PR body");
+  });
+
+  test("lead covers one-issue sessions, race tests, RFC precedence and fallbacks", () => {
+    const lead = leadGuidance("x");
+    for (const phrase of [
+      "One issue per lead session",
+      "If the user has named the next one",
+      "detached: true, no flow.stage label",
+      'isolation "local"',
+    ]) {
+      expect(lead).toContain(phrase);
+    }
+    expect(lead).toContain("If state changes can race, plan.md names a test for each ordering and for a stale write.");
+    expect(lead).toContain("Accepted RFCs never override rules or decisions.");
+    expect(lead).toContain(
+      "If a think or review provider can't run (out of quota or under 5% left), fall back and say so in plan.md. " +
+      "Deep · Codex Astra for plan review or advice -> the repo's default validator or advisor. " +
+      "On personal repos, Review · Gemini Carbon -> Review · Codex Sol -> Review · Opus (note that it is the builder's own family). " +
+      "Validate and Advisor · Gemini Neon -> the matching Codex Sol profile -> Claude Opus (no profile: modeId auto; note that it is your own family). " +
+      "In any other case, or if none can run, ask the user.",
+    );
+  });
+
+  test("lead defaults personal builds to Gemini Carbon and adjusts review and usage", () => {
+    const lead = leadGuidance("x");
+    expect(lead).toContain(
+      "On personal repos, default to Build · Gemini Carbon (small edits too); use Build · Sonnet if Carbon can't run or connectors are needed.",
+    );
+    expect(lead).toContain(
+      "On work repos, use Build · Codex Luna when plan.md names exact edits to docs, copy, config or a few lines in one or two files.",
+    );
+    expect(lead).toContain(
+      "build with the cheapest model that fits plan.md (Carbon on personal repos; on work repos, Luna for exact small edits, Sonnet for normal builds, Sol only when the build needs it)",
+    );
+    expect(lead).toContain(
+      ": use the first above 20% (no figure counts as above) of Build · Gemini Carbon (personal repos only), Build · Sonnet, a Codex builder (if all are low, pick the highest remaining and tell the user)",
+    );
+    expect(lead).toContain("Codex or Gemini build -> Review · Opus");
+    expect(lead).toContain("unless Gemini built it");
+  });
+
+  test("validate checks races and only validate and review get FINDINGS", () => {
+    const findings = "Check each fix you suggest as closely as the finding itself. Don't rely on cut-off command output.";
+    expect(STAGES.validate).toContain(
+      "If state changes can race (approve, expire, retry, dedupe), flag each ordering or stale write that plan.md has no test for.",
+    );
+    expect(STAGES.validate).toContain(findings);
+    expect(STAGES.review).toContain(findings);
+    for (const stage of ["settle", "build", "second-reader", "advisor"] as const) {
+      expect(STAGES[stage]).not.toContain(findings);
+    }
+  });
+
+  test("build avoids sleep loops and build and review check precedent", () => {
+    expect(STAGES.build).toContain("Never loop on sleep");
+    for (const guidance of [STAGES.build, STAGES.review]) {
+      expect(guidance).toContain("every place and decision it lists");
+      expect(guidance).toContain("precedent check");
+      expect(guidance).toContain("Built:");
+    }
+  });
+
+  test("all build profiles use auto mode and no profile uses full-access", () => {
+    const profiles: { id: string; modeId: string }[] =
+      JSON.parse(readFileSync(new URL("../../../profiles.json", import.meta.url), "utf8"));
+    for (const id of ["build-sol", "build-luna", "build-sonnet", "build-carbon"]) {
+      expect(profiles.find((p) => p.id === id)?.modeId).toBe("auto");
+    }
+    for (const p of profiles) {
+      expect(p.modeId).not.toBe("full-access");
+    }
   });
 });
