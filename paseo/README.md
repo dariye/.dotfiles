@@ -72,6 +72,33 @@ paseo reload && paseo plugin reload env-router && paseo plugin reload lead-flow
 To refresh `profiles.json` after changing profiles in Paseo: `jq '.daemon.agentProfiles' ~/.paseo/config.json > paseo/profiles.json`.
 Claude profiles use family aliases; Codex and Gemini stay pinned and are bumped by hand when the setup review flags them.
 
+## Chats
+
+`~/chats` is a folder for open-ended chats hosted by the `Vishnu` profile, with `Brahma` and `Shiva` as optional called-in sparring partners (`@brahma`, `@shiva`, `@both`) and handoff to a project lead when a chat turns into work. Keep `~/chats` as a real directory outside both configured roots: `lead-flow` resolves symlinks, so linking the folder from inside a root would turn chats into leads.
+
+```sh
+mkdir -p ~/chats
+ln -s ~/workspace/dotfiles/templates/chats/AGENTS.md ~/chats/AGENTS.md
+ln -s AGENTS.md ~/chats/CLAUDE.md
+paseo project create ~/chats
+```
+
+To add or update only these three profiles without replacing local ones (dropping any older entry with the same `id` first, from a backup of `config.json`):
+
+```sh
+cp ~/.paseo/config.json ~/.paseo/config.json.bak
+jq --slurpfile p ~/workspace/dotfiles/paseo/profiles.json '
+  ["vishnu", "brahma", "shiva"] as $ids
+  | .daemon.agentProfiles = (
+      ((.daemon.agentProfiles // []) | map(select(.id | IN($ids[]) | not)))
+      + ($p[0] | map(select(.id | IN($ids[]))))
+    )
+' ~/.paseo/config.json.bak > ~/.paseo/config.json
+paseo reload
+```
+
+Changing the model behind any of the three is one edit in its profile; `Shiva` uses Gemini Neon as a stand-in and moves to Codex Astra when it has quota.
+
 ## Schedules
 
 Schedules live in Paseo's own state, not in this repo. Recreate them by hand after a reset:

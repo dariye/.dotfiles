@@ -142,5 +142,32 @@
     "modeId": "auto",
     "thinkingOptionId": "high",
     "notes": "Personal repos only; default review for Claude builds there (other family). Writes .handoff/review.md, never edits. Never on work repos. For high-stakes diffs use Deep · Codex Astra."
+  },
+  {
+    "id": "vishnu",
+    "name": "Vishnu",
+    "provider": "claude",
+    "model": "fable",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "notes": "Chats only, in ~/chats: hosts the chat, keeps the thread and hands off work. Never for a flow stage."
+  },
+  {
+    "id": "brahma",
+    "name": "Brahma",
+    "provider": "antigravity",
+    "model": "gemini-4-neon",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "notes": "Chats only: adds missing ideas and options when the user calls @brahma. Never on work topics. Never for a flow stage."
+  },
+  {
+    "id": "shiva",
+    "name": "Shiva",
+    "provider": "antigravity",
+    "model": "gemini-4-neon",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "notes": "Chats only: attacks the idea when the user calls @shiva. Meant to run on Codex Astra; on Gemini it is a stand-in and stays out of work topics. Never for a flow stage."
   }
 ]
