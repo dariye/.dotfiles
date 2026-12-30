@@ -60,7 +60,7 @@
     "model": "gemini-4-neon",
     "modeId": "auto",
     "thinkingOptionId": "high",
-    "notes": "Personal repos only. Extra independent reader who writes review-gemini.md."
+    "notes": "Personal repos only, and not when Gemini built it. Extra independent reader who writes review-gemini.md."
   },
   {
     "id": "settle",
@@ -85,18 +85,18 @@
     "name": "Build · Codex Luna",
     "provider": "codex",
     "model": "gpt-6-luna",
-    "modeId": "full-access",
+    "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Small builds after the user's approval: docs, copy, config or a few lines in one or two files, where plan.md names the exact edits. Use Codex Sol for anything else."
+    "notes": "Small builds on work repos after the user's approval: docs, copy, config or a few lines in one or two files, where plan.md names the exact edits. Use Codex Sol for anything else."
   },
   {
     "id": "build-sol",
     "name": "Build · Codex Sol",
     "provider": "codex",
     "model": "gpt-6.2-sol",
-    "modeId": "full-access",
+    "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Default builder after the user's approval. Use when repo and hand-off context suffice without connectors."
+    "notes": "Builder after the user's approval for work-repo builds that need more than Sonnet, and the fallback on personal repos when Gemini and Claude can't run. Use when repo and hand-off context suffice without connectors."
   },
   {
     "id": "build-sonnet",
@@ -105,16 +105,16 @@
     "model": "sonnet",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Builder after the user's approval; first choice when Codex is rationed or the build needs connector context."
+    "notes": "Builder after the user's approval; first choice when Codex is rationed on work repos, when Gemini Carbon can't run on personal repos, or when the build needs connector context."
   },
   {
     "id": "build-carbon",
     "name": "Build · Gemini Carbon",
     "provider": "antigravity",
     "model": "gemini-4-carbon",
-    "modeId": "full-access",
+    "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Builder for personal repos only, when Codex is rationed or the work needs no connectors. Required review is Review · Opus (other family from Gemini). Never on work repos."
+    "notes": "Default builder on personal repos after the user's approval, small edits included. Not for builds that need connectors. Required review is Review · Opus (other family from Gemini). Never on work repos."
   },
   {
     "id": "review-opus",
