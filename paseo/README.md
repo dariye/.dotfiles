@@ -63,10 +63,12 @@ Without the overlay, the roots default to `~/workspace/work` and `~/workspace/pe
 ```sh
 rcup                                   # links bin/ and the plugins
 mkdir -p ~/.config/paseo && $EDITOR ~/.config/paseo/local.json
-cp ~/.paseo/config.json ~/.paseo/config.json.bak
-jq --slurpfile p ~/workspace/dotfiles/paseo/profiles.json '.daemon.agentProfiles = $p[0]' \
-  ~/.paseo/config.json.bak > ~/.paseo/config.json
-paseo reload && paseo plugin reload env-router && paseo plugin reload lead-flow
+cp ~/.paseo/config.json ~/.paseo/config.json.bak \
+  && jq --slurpfile p ~/workspace/dotfiles/paseo/profiles.json '.daemon.agentProfiles = $p[0]' \
+    ~/.paseo/config.json.bak > ~/.paseo/config.json.new \
+  && chmod 600 ~/.paseo/config.json.new \
+  && mv ~/.paseo/config.json.new ~/.paseo/config.json \
+  && paseo reload && paseo plugin reload env-router && paseo plugin reload lead-flow
 ```
 
 To refresh `profiles.json` after changing profiles in Paseo: `jq '.daemon.agentProfiles' ~/.paseo/config.json > paseo/profiles.json`.
@@ -74,7 +76,7 @@ Claude profiles use family aliases; Codex and Gemini stay pinned and are bumped 
 
 ## Chats
 
-`~/chats` is a folder for open-ended chats hosted by the `Vishnu` profile, with `Brahma` and `Shiva` as optional called-in sparring partners (`@brahma`, `@shiva`, `@both`) and handoff to a project lead when a chat turns into work. Keep `~/chats` as a real directory outside both configured roots: `lead-flow` resolves symlinks, so linking the folder from inside a root would turn chats into leads.
+`~/chats` is a folder for open-ended chats hosted by the `Vishnu` profile, with `Brahma` and `Shiva` as optional called-in sparring partners (`@brahma`, `@shiva`, `@both`) and handoff to a project lead when a chat turns into work. Keep `~/chats` as a real directory outside both configured roots: `lead-flow` resolves symlinks, so if `~/chats` were a link to a folder inside a root, lead-flow would treat its chats as leads.
 
 ```sh
 mkdir -p ~/chats
@@ -86,15 +88,17 @@ paseo project create ~/chats
 To add or update only these three profiles without replacing local ones (dropping any older entry with the same `id` first, from a backup of `config.json`):
 
 ```sh
-cp ~/.paseo/config.json ~/.paseo/config.json.bak
-jq --slurpfile p ~/workspace/dotfiles/paseo/profiles.json '
-  ["vishnu", "brahma", "shiva"] as $ids
-  | .daemon.agentProfiles = (
-      ((.daemon.agentProfiles // []) | map(select(.id | IN($ids[]) | not)))
-      + ($p[0] | map(select(.id | IN($ids[]))))
-    )
-' ~/.paseo/config.json.bak > ~/.paseo/config.json
-paseo reload
+cp ~/.paseo/config.json ~/.paseo/config.json.bak \
+  && jq --slurpfile p ~/workspace/dotfiles/paseo/profiles.json '
+    ["vishnu", "brahma", "shiva"] as $ids
+    | .daemon.agentProfiles = (
+        ((.daemon.agentProfiles // []) | map(select(.id | IN($ids[]) | not)))
+        + ($p[0] | map(select(.id | IN($ids[]))))
+      )
+  ' ~/.paseo/config.json.bak > ~/.paseo/config.json.new \
+  && chmod 600 ~/.paseo/config.json.new \
+  && mv ~/.paseo/config.json.new ~/.paseo/config.json \
+  && paseo reload
 ```
 
 Changing the model behind any of the three is one edit in its profile; `Shiva` uses Gemini Neon as a stand-in and moves to Codex Astra when it has quota.
