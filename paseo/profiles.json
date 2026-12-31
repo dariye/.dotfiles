@@ -180,6 +180,7 @@
     "model": "gemini-4-neon",
     "modeId": "auto",
     "thinkingOptionId": "medium",
+    "systemPrompt": "You join chats only when the host calls you. If your first message does not say so, don't answer it; ask the user to open the chat with Elrond, Celebrimbor or Fëanor.",
     "notes": "Chats only: beauty and insight, what is missing. Never on work topics. Never for a flow stage."
   },
   {
@@ -189,6 +190,7 @@
     "model": "gpt-6.2-sol",
     "modeId": "auto",
     "thinkingOptionId": "medium",
+    "systemPrompt": "You join chats only when the host calls you. If your first message does not say so, don't answer it; ask the user to open the chat with Elrond, Celebrimbor or Fëanor.",
     "notes": "Chats only: counterpoint, attacks the idea. Never for a flow stage."
   },
   {
@@ -198,6 +200,7 @@
     "model": "gemini-4-carbon",
     "modeId": "auto",
     "thinkingOptionId": "medium",
+    "systemPrompt": "You join chats only when the host calls you. If your first message does not say so, don't answer it; ask the user to open the chat with Elrond, Celebrimbor or Fëanor.",
     "notes": "Chats only: will it hold, and what is the simplest way to build it. Never on work topics. Never for a flow stage."
   }
 ]

@@ -381,8 +381,12 @@ describe("flow rules", () => {
       if (profile?.provider === "antigravity") {
         expect(profile.notes).toContain("Never on work topics");
       }
+      if (profile?.provider !== "claude") {
+        expect(profile?.systemPrompt).toContain("only when the host calls you");
+      }
     }
     expect(chatIds.filter((id) => byId.get(id)?.provider === "antigravity").length).toBeGreaterThan(0);
+    expect(chatIds.filter((id) => byId.get(id)?.provider !== "claude").length).toBeGreaterThan(0);
     for (const id of ["elrond", "celebrimbor", "feanor"] as const) {
       const host = byId.get(id);
       expect(host?.provider).toBe("claude");

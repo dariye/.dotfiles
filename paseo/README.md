@@ -111,7 +111,7 @@ cp ~/.paseo/config.json ~/.paseo/config.json.bak \
   && paseo reload
 ```
 
-Changing a model is one edit in its profile, and the work-topic rule follows the provider, so nothing else needs changing.
+Changing a model is one edit in its profile. If the provider changes too, update its notes and the table above; the work-topic rule in the chat follows the provider by itself. Only the three on Claude can host: opened directly, the others ask you to start with a host.
 
 ## Schedules
 
