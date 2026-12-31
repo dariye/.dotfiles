@@ -361,16 +361,35 @@ describe("flow rules", () => {
     }
   });
 
-  test("chat profiles exist, stay out of flow stages and pin Vishnu and Brahma providers", () => {
-    const profiles: { id: string; name: string; provider: string; model: string; modeId: string; thinkingOptionId?: string; notes: string }[] =
-      JSON.parse(readFileSync(new URL("../../../profiles.json", import.meta.url), "utf8"));
+  test("chat profiles cover the six characters, keep stage and work-topic rules, and drop the old three", () => {
+    const profiles: {
+      id: string;
+      name: string;
+      provider: string;
+      model: string;
+      modeId: string;
+      thinkingOptionId?: string;
+      systemPrompt?: string;
+      notes: string;
+    }[] = JSON.parse(readFileSync(new URL("../../../profiles.json", import.meta.url), "utf8"));
     const byId = new Map(profiles.map((p) => [p.id, p]));
-    for (const id of ["vishnu", "brahma", "shiva"]) {
+    const chatIds = ["elrond", "celebrimbor", "feanor", "galadriel", "melkor", "telchar"] as const;
+    for (const id of chatIds) {
       const profile = byId.get(id);
       expect(profile).toBeDefined();
       expect(profile?.notes).toContain("Never for a flow stage");
+      if (profile?.provider === "antigravity") {
+        expect(profile.notes).toContain("Never on work topics");
+      }
     }
-    expect(byId.get("vishnu")?.provider).toBe("claude");
-    expect(byId.get("brahma")?.provider).toBe("antigravity");
+    expect(chatIds.filter((id) => byId.get(id)?.provider === "antigravity").length).toBeGreaterThan(0);
+    for (const id of ["elrond", "celebrimbor", "feanor"] as const) {
+      const host = byId.get(id);
+      expect(host?.provider).toBe("claude");
+      expect(host?.systemPrompt).toContain(host!.name);
+    }
+    for (const oldId of ["vishnu", "brahma", "shiva"]) {
+      expect(byId.has(oldId)).toBe(false);
+    }
   });
 });

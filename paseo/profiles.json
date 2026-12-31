@@ -144,30 +144,60 @@
     "notes": "Personal repos only; default review for Claude builds there (other family). Writes .handoff/review.md, never edits. Never on work repos. For high-stakes diffs use Deep · Codex Astra."
   },
   {
-    "id": "vishnu",
-    "name": "Vishnu",
+    "id": "elrond",
+    "name": "Elrond",
+    "provider": "claude",
+    "model": "sonnet",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "systemPrompt": "Your name in this chat is Elrond.",
+    "notes": "Chats only, in ~/chats: the default host. Keeps the thread, calls the others and hands off work. Never for a flow stage."
+  },
+  {
+    "id": "celebrimbor",
+    "name": "Celebrimbor",
+    "provider": "claude",
+    "model": "opus",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "systemPrompt": "Your name in this chat is Celebrimbor.",
+    "notes": "Chats only: shapes a loose idea into something well made. Can host. Never for a flow stage."
+  },
+  {
+    "id": "feanor",
+    "name": "Fëanor",
     "provider": "claude",
     "model": "fable",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Chats only, in ~/chats: hosts the chat, keeps the thread and hands off work. Never for a flow stage."
+    "systemPrompt": "Your name in this chat is Fëanor.",
+    "notes": "Chats only: the costly one, for the few questions that deserve it. Can host. Never for a flow stage."
   },
   {
-    "id": "brahma",
-    "name": "Brahma",
+    "id": "galadriel",
+    "name": "Galadriel",
     "provider": "antigravity",
     "model": "gemini-4-neon",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Chats only: adds missing ideas and options when the user calls @brahma. Never on work topics. Never for a flow stage."
+    "notes": "Chats only: beauty and insight, what is missing. Never on work topics. Never for a flow stage."
   },
   {
-    "id": "shiva",
-    "name": "Shiva",
-    "provider": "antigravity",
-    "model": "gemini-4-neon",
+    "id": "melkor",
+    "name": "Melkor",
+    "provider": "codex",
+    "model": "gpt-6.2-sol",
     "modeId": "auto",
     "thinkingOptionId": "medium",
-    "notes": "Chats only: attacks the idea when the user calls @shiva. Meant to run on Codex Astra; on Gemini it is a stand-in and stays out of work topics. Never for a flow stage."
+    "notes": "Chats only: counterpoint, attacks the idea. Never for a flow stage."
+  },
+  {
+    "id": "telchar",
+    "name": "Telchar",
+    "provider": "antigravity",
+    "model": "gemini-4-carbon",
+    "modeId": "auto",
+    "thinkingOptionId": "medium",
+    "notes": "Chats only: will it hold, and what is the simplest way to build it. Never on work topics. Never for a flow stage."
   }
 ]

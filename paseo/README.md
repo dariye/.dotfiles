@@ -76,7 +76,16 @@ Claude profiles use family aliases; Codex and Gemini stay pinned and are bumped 
 
 ## Chats
 
-`~/chats` is a folder for open-ended chats hosted by the `Vishnu` profile, with `Brahma` and `Shiva` as optional called-in sparring partners (`@brahma`, `@shiva`, `@both`) and handoff to a project lead when a chat turns into work. Keep `~/chats` as a real directory outside both configured roots: `lead-flow` resolves symlinks, so if `~/chats` were a link to a folder inside a root, lead-flow would treat its chats as leads.
+`~/chats` is a folder for open-ended chats hosted by `Elrond` by default (or `Celebrimbor` or `Fëanor` when opened directly), with called-in partners (`@melkor`, `@galadriel @telchar`, or `@council` for everyone allowed) and handoff to a project lead when a chat turns into work. Keep `~/chats` as a real directory outside both configured roots: `lead-flow` resolves symlinks, so if `~/chats` were a link to a folder inside a root, lead-flow would treat its chats as leads.
+
+| Name | Job | Model |
+|---|---|---|
+| Elrond | Default host: keeps the thread, calls the others and hands off work | Claude Sonnet |
+| Celebrimbor | Craft: shapes a loose idea into something well made (can also host) | Claude Opus |
+| Fëanor | Hardest questions: one deep, original answer (can also host) | Claude Fable |
+| Galadriel | Beauty and insight: what is missing, what it could become | Gemini Neon |
+| Melkor | Counterpoint: attacks the idea, what is wrong and what to drop | Codex Sol |
+| Telchar | Soundness: will it hold, and what is the simplest way to build it | Gemini Carbon |
 
 ```sh
 mkdir -p ~/chats
@@ -85,14 +94,15 @@ ln -s AGENTS.md ~/chats/CLAUDE.md
 paseo project create ~/chats
 ```
 
-To add or update only these three profiles without replacing local ones (dropping any older entry with the same `id` first, from a backup of `config.json`):
+To add or update only these six profiles without replacing local ones (dropping any older entry with the same `id`, plus `vishnu`, `brahma` and `shiva` if present, from a backup of `config.json`):
 
 ```sh
 cp ~/.paseo/config.json ~/.paseo/config.json.bak \
   && jq --slurpfile p ~/workspace/dotfiles/paseo/profiles.json '
-    ["vishnu", "brahma", "shiva"] as $ids
+    ["elrond", "celebrimbor", "feanor", "galadriel", "melkor", "telchar"] as $ids
+    | ($ids + ["vishnu", "brahma", "shiva"]) as $drop
     | .daemon.agentProfiles = (
-        ((.daemon.agentProfiles // []) | map(select(.id | IN($ids[]) | not)))
+        ((.daemon.agentProfiles // []) | map(select(.id | IN($drop[]) | not)))
         + ($p[0] | map(select(.id | IN($ids[]))))
       )
   ' ~/.paseo/config.json.bak > ~/.paseo/config.json.new \
@@ -101,7 +111,7 @@ cp ~/.paseo/config.json ~/.paseo/config.json.bak \
   && paseo reload
 ```
 
-Changing the model behind any of the three is one edit in its profile; `Shiva` uses Gemini Neon as a stand-in and moves to Codex Astra when it has quota.
+Changing a model is one edit in its profile, and the work-topic rule follows the provider, so nothing else needs changing.
 
 ## Schedules
 
