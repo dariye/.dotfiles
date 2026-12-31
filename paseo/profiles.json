@@ -151,7 +151,7 @@
     "modeId": "auto",
     "thinkingOptionId": "medium",
     "systemPrompt": "Your name in this chat is Elrond.",
-    "notes": "Chats only, in ~/chats: the default host. Keeps the thread, calls the others and hands off work. Never for a flow stage."
+    "notes": "Chats only: the default host for chats without a project, opened by the Chat button. Keeps the thread, calls the others and hands off work. Never for a flow stage."
   },
   {
     "id": "celebrimbor",
