@@ -76,7 +76,9 @@ Claude profiles use family aliases; Codex and Gemini stay pinned and are bumped 
 
 ## Chats
 
-`~/chats` is a folder for open-ended chats hosted by `Elrond` by default (or `Celebrimbor` or `Fëanor` when opened directly), with called-in partners (`@melkor`, `@galadriel @telchar`, or `@council` for everyone allowed) and handoff to a project lead when a chat turns into work. Keep `~/chats` as a real directory outside both configured roots: `lead-flow` resolves symlinks, so if `~/chats` were a link to a folder inside a root, lead-flow would treat its chats as leads.
+Open-ended chats have no project and live in `~/.paseo/workspaces/<id>`. The `new-chat` plugin from the user's `paseo-plugins` repo adds the Chat button, which starts `Elrond` from his profile (`Celebrimbor` or `Fëanor` can still be opened directly). The host can call in partners (`@melkor`, `@galadriel @telchar`, or `@council` for everyone allowed) and hand off to a project lead when a chat turns into work.
+
+Keep `~/.paseo/workspaces` as a real directory outside both configured roots: `lead-flow` resolves symlinks, so if `~/.paseo/workspaces` were a link to a folder inside a root, lead-flow would treat its chats as leads. These rules cover every workspace without a project, so Claude started there with Paseo's own `+` acts as `Elrond`, other models may refuse, and project-free workspaces all show under Chats in Leads.
 
 | Name | Job | Model |
 |---|---|---|
@@ -88,10 +90,11 @@ Claude profiles use family aliases; Codex and Gemini stay pinned and are bumped 
 | Telchar | Soundness: will it hold, and what is the simplest way to build it | Gemini Carbon |
 
 ```sh
-mkdir -p ~/chats
-ln -s ~/workspace/dotfiles/templates/chats/AGENTS.md ~/chats/AGENTS.md
-ln -s AGENTS.md ~/chats/CLAUDE.md
-paseo project create ~/chats
+mkdir -p ~/.paseo/workspaces
+ln -s ~/workspace/dotfiles/templates/chats/AGENTS.md ~/.paseo/workspaces/AGENTS.md
+ln -s AGENTS.md ~/.paseo/workspaces/CLAUDE.md
+paseo plugin install <path to paseo-plugins>/plugins/new-chat
+# In ~/.config/paseo/local.json, set "chatRoot": "~/.paseo/workspaces" for the Leads list, keeping its other keys.
 ```
 
 To add or update only these six profiles without replacing local ones (dropping any older entry with the same `id`, plus `vishnu`, `brahma` and `shiva` if present, from a backup of `config.json`):
