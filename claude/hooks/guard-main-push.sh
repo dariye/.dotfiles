@@ -17,6 +17,7 @@ does not evaluate expansions or fully parse Bash substitutions.
 """
 import json, os, re, shlex, subprocess, sys
 
+# §6: only a lead pushes, and only after a clean review.
 agent = bool(os.environ.get("PASEO_AGENT_ID"))
 
 

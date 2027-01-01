@@ -73,6 +73,7 @@ fi
 fancy_echo "🔗 Linking dotfiles..."
 env RCRC="$HOME/workspace/dotfiles/rcrc" rcup -f
 
+# §2: copied once, so employer settings never come back into this public repo.
 # Claude Code settings are SEEDED, not linked: the live ~/.claude/settings.json
 # grows machine-local, employer-specific config that must never come back
 # into this public repo, so rcup must not be able to overwrite it either.
@@ -129,6 +130,7 @@ fi
 # (bd setup --stealth does not exclude the editor files it writes —
 # CLAUDE.md, .claude/, .cursor/ — add those to .git/info/exclude manually
 # in repos with upstreams.)
+# §3: beads memory never goes to a work repo's Git remote.
 # Memory syncs with `bd dolt push/pull` against those file:// remotes, which
 # Syncthing carries between machines — NEVER against work git remotes.
 # Telemetry is disabled in config/bd/config.yaml (rcup links it to
@@ -155,6 +157,7 @@ if [ ! -d "$WORK_ROOT/.git" ]; then
   git -C "$WORK_ROOT" add -A
   git -C "$WORK_ROOT" commit -qm "Bootstrap workspace metadata"
 fi
+# §10: linked, so one edit updates every session.
 # Personal skills live in the personal repo and are symlinked (never copied)
 # into ~/.claude/skills. Clone it, then:
 #   for s in ~/workspace/personal/skills/*/; do

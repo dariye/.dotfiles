@@ -7,6 +7,7 @@ refuse() {
   exit 1
 }
 
+# §6: only a lead pushes.
 case "${PASEO_FLOW_ROLE:-}" in
   lead) ;;
   '') refuse "agent-pre-push: the lead-flow plugin did not mark this agent" ;;

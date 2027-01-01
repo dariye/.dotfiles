@@ -1,0 +1,17 @@
+# The rules your product follows. Decisions cited in it are checked.
+# rules = "PRODUCT.md"
+
+# The numbered decisions that everything else cites.
+decisions = "DECISIONS.md"
+
+# The folder of RFCs, one file for each.
+# rfcs = "rfcs"
+
+# Folders with code. precedent check reads every citation in them.
+code = ["claude", "config", "cursor", "paseo", "scripts", "templates", ".githooks", "mac-setup", "rcrc"]
+
+# Folders with tests, or test file names such as *_test.go. Their citations show which decisions have a test.
+tests = ["tests", "*.test.*"]
+
+# Paths inside those folders that precedent should not read.
+# ignore = ["src/vendor"]
