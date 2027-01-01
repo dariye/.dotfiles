@@ -72,7 +72,7 @@ cp ~/.paseo/config.json ~/.paseo/config.json.bak \
 ```
 
 To refresh `profiles.json` after changing profiles in Paseo: `jq '.daemon.agentProfiles' ~/.paseo/config.json > paseo/profiles.json`.
-Claude profiles use family aliases; Codex and Gemini stay pinned and are bumped by hand when the setup review flags them.
+Claude profiles use family aliases; Codex, Gemini and the Claude models that run through Antigravity stay pinned and are bumped by hand when the setup review flags them.
 
 ## Chats
 
