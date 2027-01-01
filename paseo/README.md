@@ -94,8 +94,11 @@ mkdir -p ~/.paseo/workspaces
 ln -s ~/workspace/dotfiles/templates/chats/AGENTS.md ~/.paseo/workspaces/AGENTS.md
 ln -s AGENTS.md ~/.paseo/workspaces/CLAUDE.md
 paseo plugin install <path to paseo-plugins>/plugins/new-chat
+paseo plugin install <path to paseo-plugins>/plugins/ideas
 # If you use the focus-sidebar plugin: in ~/.config/paseo/local.json, set "chatRoot": "~/.paseo/workspaces" for its Leads list, keeping the other keys.
 ```
+
+The `ideas` plugin adds an Ideas row in the sidebar and gives chat hosts the `idea_save` tool when the user asks to save an idea (`work` or `personal`). Ideas live in `~/.paseo/plugin-data/ideas/ideas.json` (`$PASEO_HOME/plugin-data/ideas/ideas.json` when `PASEO_HOME` is set), a local file outside git because it holds work ideas too. Before the first write of a day, the plugin copies the file to `~/.paseo/plugin-data/ideas/backups/ideas-YYYY-MM-DD.json` (keeping the newest 30); those copies sit on the same disk and cover mistakes, not a lost disk. Paseo places new plugin rows last in the sidebar; move Ideas in Settings > Appearance.
 
 To add or update only these six profiles without replacing local ones (dropping any older entry with the same `id`, plus `vishnu`, `brahma` and `shiva` if present, from a backup of `config.json`):
 
