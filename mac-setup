@@ -130,6 +130,7 @@ fi
 # (bd setup --stealth does not exclude the editor files it writes —
 # CLAUDE.md, .claude/, .cursor/ — add those to .git/info/exclude manually
 # in repos with upstreams.)
+# §3: beads memory never goes to a work repo's Git remote.
 # Memory syncs with `bd dolt push/pull` against those file:// remotes, which
 # Syncthing carries between machines — NEVER against work git remotes.
 # Telemetry is disabled in config/bd/config.yaml (rcup links it to
@@ -140,7 +141,6 @@ fi
 # override with WORKSPACE_WORK_ROOT — every work repo, plus the local-only
 # metadata repo that carries .moi-objects and .beads-remotes) and dotfiles/
 # (this repo). Seed files for the work root come from templates/workspace; its
-# §3: beads memory never goes to a work repo's Git remote.
 # metadata repo is local-only per machine and never gets a remote. The actual
 # MOI/beads state arrives via Syncthing.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
