@@ -184,6 +184,7 @@ describe("flow rules", () => {
     expect(leadGuidance("x")).toContain("never drive or advise");
   });
 
+  // §7: the reviewer is from another model family.
   test("lead asks for plan links and keeps tiers and the family rule", () => {
     const lead = leadGuidance("x");
     expect(lead).toContain("file://");
@@ -378,6 +379,7 @@ describe("flow rules", () => {
       const profile = byId.get(id);
       expect(profile).toBeDefined();
       expect(profile?.notes).toContain("Never for a flow stage");
+      // §8: Gemini never joins a work topic.
       if (profile?.provider === "antigravity") {
         expect(profile.notes).toContain("Never on work topics");
       }

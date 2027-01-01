@@ -4,6 +4,7 @@
 # Patterns are anchored on a real `git <subcommand>` (optionally after `-c k=v` / `-C dir`), so prose that
 # merely mentions --no-verify or core.hooksPath (heredocs, docs) is not blocked. Reading core.hooksPath
 # (no value after the key) is allowed; setting it is not.
+# §5: agents never skip Git hooks.
 cmd=$(jq -r '.tool_input.command // ""')
 GIT='(^|[;&|(`[:space:]])git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*'
 if printf '%s' "$cmd" | grep -qE \

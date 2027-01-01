@@ -73,6 +73,7 @@ fi
 fancy_echo "🔗 Linking dotfiles..."
 env RCRC="$HOME/workspace/dotfiles/rcrc" rcup -f
 
+# §2: copied once, so employer settings never come back into this public repo.
 # Claude Code settings are SEEDED, not linked: the live ~/.claude/settings.json
 # grows machine-local, employer-specific config that must never come back
 # into this public repo, so rcup must not be able to overwrite it either.
@@ -139,6 +140,7 @@ fi
 # override with WORKSPACE_WORK_ROOT — every work repo, plus the local-only
 # metadata repo that carries .moi-objects and .beads-remotes) and dotfiles/
 # (this repo). Seed files for the work root come from templates/workspace; its
+# §3: beads memory never goes to a work repo's Git remote.
 # metadata repo is local-only per machine and never gets a remote. The actual
 # MOI/beads state arrives via Syncthing.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -155,6 +157,7 @@ if [ ! -d "$WORK_ROOT/.git" ]; then
   git -C "$WORK_ROOT" add -A
   git -C "$WORK_ROOT" commit -qm "Bootstrap workspace metadata"
 fi
+# §10: linked, so one edit updates every session.
 # Personal skills live in the personal repo and are symlinked (never copied)
 # into ~/.claude/skills. Clone it, then:
 #   for s in ~/workspace/personal/skills/*/; do

@@ -128,6 +128,7 @@ class PrePushTest(unittest.TestCase):
         self.git("branch", "-f", "feature", "HEAD")
         self.push("feature", "main")
 
+    # §6: only a lead pushes.
     def test_only_lead_can_push_feature(self):
         self.install()
         self.install_helper()
