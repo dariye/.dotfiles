@@ -1,2 +1,16 @@
 #!/bin/bash
+# >>> precedent
+# Added by precedent init. Checks the decisions and what cites them before each commit.
+if [ ! -e precedent.toml ] && [ ! -L precedent.toml ]; then
+  echo "precedent: no precedent.toml on this branch, so nothing was checked." >&2
+elif ! command -v precedent >/dev/null 2>&1; then
+  echo "precedent: not installed, so nothing was checked." >&2
+elif ! precedent_out=$(precedent check 2>&1); then
+  printf '%s\n' "$precedent_out" >&2
+  echo "precedent: the commit was stopped. Fix what is listed above and commit again." >&2
+  exit 1
+else
+  git diff-files --quiet --ignore-submodules || echo "precedent: some changes aren't staged, and it checked your files as they are on disk." >&2
+fi
+# <<< precedent
 exec "$(git rev-parse --show-toplevel)/scripts/leak-check" --staged
